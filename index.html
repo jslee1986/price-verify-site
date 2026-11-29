@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PRICE VERIFY · 오늘 가장 많이 내린 상품, 몰별 6개</title>
+<title>PRICE VERIFY · 오늘의 가격 하락 TOP</title>
 <meta name="description" content="쿠팡 등 쇼핑몰 가격을 매일 기록해, 오늘 가장 많이 내린 상품을 몰별로 6개씩 보여줍니다. 지금 가격이 평소보다 싼지 비싼지 그래프와 표로 확인하세요." />
 <style>
   :root{
@@ -99,8 +99,8 @@
 </header>
 
 <main class="wrap">
-  <h1>오늘 가장 많이 내린 상품, 몰별 6개</h1>
-  <p class="lede">매일 직접 기록한 가격으로 할인율을 계산합니다. 상품을 누르면 지금 가격이 평소보다 싼지 비싼지 그래프와 표로 볼 수 있습니다.</p>
+  <h1>오늘의 가격 하락 TOP</h1>
+  <p class="lede">몰별 6개 · 매일 4번 갱신 · 지금이 싼지 비싼지까지. 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.</p>
 
   <div class="stats">
     <div class="stat"><div class="k">오늘 가격 확인한 상품</div><div class="v" id="sTracked">-</div></div>
@@ -323,7 +323,7 @@ function render(cards) {
     return;
   }
   box.innerHTML = sections.map(s => `<section class="mall-sec" id="${slug(s.mall)}">
-      <div class="sec-head"><h2>${esc(s.mall)} · 할인율 TOP ${CONFIG.PER_MALL}</h2>
+      <div class="sec-head"><h2>${esc(s.mall)} 가격 하락 TOP ${CONFIG.PER_MALL}</h2>
         <span class="basis">오늘 할인 확인 ${s.total}개 중 · 기준: ${esc(s.bases)}</span></div>
       <div class="grid">${cardHtml(s.feat, true)}${s.rest.map(e => cardHtml(e, false)).join('')}</div>
     </section>`).join('');
