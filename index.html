@@ -104,7 +104,7 @@
 
   <div class="stats">
     <div class="stat"><div class="k">오늘 가격 확인한 상품</div><div class="v" id="sTracked">-</div></div>
-    <div class="stat"><div class="k">기록 최저가 도달</div><div class="v" id="sLow">-</div></div>
+    <div class="stat"><div class="k">7일 기록 중 최저 도달</div><div class="v" id="sLow">-</div></div>
     <div class="stat"><div class="k">몰 바로가기</div><div class="jump" id="sJump">-</div></div>
   </div>
 
@@ -113,8 +113,8 @@
   <footer>
     <b>숫자 읽는 법</b><br />
     · <b>할인율</b>: 판매처가 적은 정가가 아니라, 이 사이트가 기록한 가격과 비교한 하락률입니다. 기록 7일 이상이면 <b>최근 30일 평균가 대비</b>, 그보다 짧으면 <b>직전 기록 대비</b>로 계산하고 카드에 기준을 표시합니다. 정상가를 함께 주는 쇼핑몰은 <b>판매처 표시 정상가 대비</b>로 표시합니다.<br />
-    · <b>주목 상품</b>: 6개 중 ① 기록 최저가에 도달한 상품 → ② 내린 금액이 가장 큰 상품 → ③ 할인율이 가장 큰 상품 순으로 1개를 고릅니다.<br />
-    · <b>싼지 비싼지 판정</b>: 기록이 7일 이상일 때만 표시합니다. 최근 30일 최저 이하 = 기록 최저, 평균보다 5% 이상 낮음 = 평소보다 쌈, ±5% = 보통, 5% 이상 높음 = 평소보다 비쌈.<br />
+    · <b>주목 상품</b>: 6개 중 ① 최근 7일 매일 기록이 있고 그중 최저인 상품 → ② 내린 금액이 가장 큰 상품 → ③ 할인율이 가장 큰 상품 순으로 1개를 고릅니다.<br />
+    · <b>싼지 비싼지 판정</b>: 기록이 7일 이상일 때만 표시합니다. 기록된 가격 중 최저 이하 = 기록 최저, 평균보다 5% 이상 낮음 = 평소보다 쌈, ±5% = 보통, 5% 이상 높음 = 평소보다 비쌈.<br />
     · <b>가격 기록</b>: 하루 4번 확인하고 하루 1점(그날 가장 낮은 가격)으로 그립니다. 기록이 없는 날은 빈 간격으로 남깁니다.<br />
     · 방문 통계(어디서 들어왔는지)를 보기 위해 구글 애널리틱스를 사용합니다.<br />
     · 가격은 확인 시각 기준이며 배송비·쿠폰·옵션에 따라 실제 결제 금액이 다를 수 있습니다. 결제 전 판매처 화면에서 꼭 확인하세요.
@@ -181,15 +181,37 @@ function discountOf(c, offer) {
   return null;
 }
 
+// A 7/30-day badge requires one distinct observed day for EVERY Korean
+// calendar day in the specified window. Gaps never count as continuous history.
+// 'spark' is 30-day recorded listing prices, not checkout-confirmed totals.
+function historyWindowStatus(c, days, now = new Date()) {
+  const kstDay = new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+  const end = Date.parse(kstDay + 'T00:00:00Z');
+  const start = end - (days - 1) * 864e5;
+  const pts = (Array.isArray(c.spark) ? c.spark : [])
+    .filter(p => p && /^\d{4}-\d{2}-\d{2}$/.test(p.d) &&
+      Number.isFinite(p.p) && p.p > 0 &&
+      Date.parse(p.d + 'T00:00:00Z') >= start &&
+      Date.parse(p.d + 'T00:00:00Z') <= end);
+  const unique = new Map(pts.map(p => [p.d, p.p]));
+  const complete = unique.size === days &&
+    Array.from({length: days}, (_, i) => new Date(start + i * 864e5).toISOString().slice(0, 10))
+      .every(d => unique.has(d));
+  const minimum = unique.size ? Math.min(...unique.values()) : null;
+  return { observed: unique.size, complete,
+    low: complete && Number.isFinite(c.current_best) && c.current_best <= minimum };
+}
+
+// '기록 최저가' 배지: 최근 7일 매일 기록이 있고(빠진 날 없음) 오늘 가격이 그중 최저일 때만
 function isRecordLow(c, cur) {
-  return (c.days_observed || 0) >= 7 && c.window_min != null && cur <= c.window_min;
+  return historyWindowStatus({ spark: c.spark, current_best: cur }, 7).low;
 }
 
 function verdictOf(c, cur) {
   if ((c.days_observed || 0) < 7 || !c.window_avg) {
     return { cls: 'v-wait', text: `가격 기록 수집 중 (${c.days_observed || 0}일째) · 7일부터 판정` };
   }
-  if (cur <= c.window_min) return { cls: 'v-low', text: '지금 쌈 · 최근 30일 기록 최저' };
+  if (cur <= c.window_min) return { cls: 'v-low', text: '지금 쌈 · 기록된 가격 중 최저' };
   const r = (cur - c.window_avg) / c.window_avg;
   if (r <= -0.05) return { cls: 'v-cheap', text: '평소보다 쌈' };
   if (r >= 0.05) return { cls: 'v-high', text: '평소보다 비쌈 · 기다려보세요' };
@@ -252,7 +274,7 @@ function cardHtml(e, featured) {
   const low = isRecordLow(c, o.base_price);
   const badges = [
     featured ? '<span class="badge hot">주목</span>' : '',
-    low ? '<span class="badge low">기록 최저가</span>' : '',
+    low ? '<span class="badge low">7일 매일 기록 중 최저</span>' : '',
     o.is_rocket ? '<span class="badge">로켓배송</span>' : '',
   ].join('');
   const rel = 'sponsored noopener noreferrer';
@@ -294,7 +316,7 @@ function buildSections(cards) {
     // 주목: ① 기록 최저가 도달 중 할인율 최대 → ② 내린 금액 최대 → ③ 할인율 최대
     const lows = top.filter(e => isRecordLow(e.c, e.o.base_price));
     let feat, why;
-    if (lows.length) { feat = lows[0]; why = `기록 최저가 · -${feat.d.pct}%`; }
+    if (lows.length) { feat = lows[0]; why = `7일 기록 중 최저 · -${feat.d.pct}%`; }
     else {
       feat = top.slice().sort((a, b) => b.d.amount - a.d.amount)[0];
       why = top.length > 1 && feat !== top[0] ? `6개 중 가장 많이 내림 · ${won(feat.d.amount)}↓` : `할인율 1위 · -${feat.d.pct}%`;
