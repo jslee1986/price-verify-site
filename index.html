@@ -4,87 +4,78 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PRICE VERIFY · 오늘의 가격 하락 TOP</title>
-<meta name="description" content="쿠팡 등 쇼핑몰 가격을 매일 기록해, 오늘 가장 많이 내린 상품을 몰별로 6개씩 보여줍니다. 지금 가격이 평소보다 싼지 비싼지 그래프와 표로 확인하세요." />
+<meta name="description" content="쿠팡 상품 가격을 매일 기록해, 오늘 할인이 가장 센 카테고리 3곳의 가격 하락 상품을 한 화면에 보여줍니다." />
 <style>
   :root{
     --bg:#f4f3ef; --card:#fff; --ink:#16181d; --sub:#5d6470; --mute:#8b919b; --line:#e3e1da;
-    --accent:#d9480f; --accent-soft:#fff1e8; --good:#0b7a53; --good-soft:#e7f5ee; --warn:#9a6700; --warn-soft:#fff6d6;
-    --blue:#2350c8; --radius:14px; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --accent:#d9480f; --good:#0b7a53; --good-soft:#e7f5ee; --warn:#9a6700; --warn-soft:#fff6d6;
+    --blue:#2350c8; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased}
   a{color:inherit}
-  .wrap{max-width:1160px;margin:0 auto;padding:0 18px}
-  header{background:var(--ink);color:#fff;position:sticky;top:0;z-index:10}
-  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
-  .logo{font-weight:900;letter-spacing:.06em;font-size:15px}
+  .wrap{max-width:1360px;margin:0 auto;padding:0 16px}
+  header{background:var(--ink);color:#fff}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0}
+  .logo{font-weight:900;letter-spacing:.06em;font-size:14px}
   .logo span{color:#ff8a4c}
   .live{font:12px var(--mono);color:#b9bec7;white-space:nowrap}
-  .disclose{background:#2a2d34;color:#c9cdd4;font-size:12px;text-align:center;padding:6px 12px}
-  .demo-bar{background:#fff4c2;color:#5c4400;font-size:13px;text-align:center;padding:8px 12px;font-weight:700;display:none}
-  h1{font-size:26px;line-height:1.3;margin:28px 0 4px;letter-spacing:-.02em}
-  .lede{color:var(--sub);margin:0 0 16px;font-size:14px}
-  .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 8px}
-  .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
-  .stat .k{font-size:12px;color:var(--sub)}
-  .stat .v{font-size:20px;font-weight:900}
-  .jump{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-  .jump a{font-size:13px;font-weight:700;text-decoration:none;color:var(--blue)}
-  /* 몰 섹션 */
-  .mall-sec{margin-top:34px}
-  .sec-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:12px}
-  .sec-head h2{font-size:21px;margin:0;letter-spacing:-.01em}
-  .basis{font-size:12px;color:var(--mute)}
-  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
-  .card.feat{grid-column:span 2;grid-row:span 2;border:2px solid var(--accent)}
-  .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-  .badge{font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:6px;background:#efeee9;color:var(--sub)}
-  .badge.hot{background:var(--accent);color:#fff}
-  .badge.low{background:var(--good);color:#fff}
-  .why{font-size:13px;font-weight:800;color:var(--accent)}
-  .head{display:flex;gap:12px;min-width:0}
-  .thumb{width:84px;height:84px;flex:0 0 84px;border-radius:10px;border:1px solid var(--line);background:#fafafa;object-fit:contain}
-  .feat .thumb{width:120px;height:120px;flex-basis:120px}
-  .title{font-size:14px;font-weight:700;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .feat .title{font-size:16px}
-  .price{font-size:22px;font-weight:900;letter-spacing:-.02em;margin-top:4px}
-  .feat .price{font-size:28px}
-  .off{display:inline-block;font:800 13px var(--mono);color:#fff;background:var(--accent);border-radius:6px;padding:2px 7px;margin-left:6px;vertical-align:middle}
-  .was{font-size:12px;color:var(--sub)}
+  .disclose{background:#2a2d34;color:#c9cdd4;font-size:11.5px;text-align:center;padding:4px 12px}
+  .demo-bar{background:#fff4c2;color:#5c4400;font-size:13px;text-align:center;padding:6px 12px;font-weight:700;display:none}
+  .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:12px 0 8px}
+  h1{font-size:21px;line-height:1.25;margin:0;letter-spacing:-.02em}
+  .lede{color:var(--sub);margin:0;font-size:12.5px}
+  .cat{margin:0 0 10px}
+  .cat-head{display:flex;align-items:baseline;gap:10px;margin:0 0 6px}
+  .cat-head h2{font-size:15.5px;margin:0}
+  .cat-head .meta{font-size:11.5px;color:var(--mute)}
+  .row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:3px;min-width:0;position:relative}
+  .card.feat{border:2px solid var(--accent)}
+  .rib{position:absolute;top:-7px;right:8px;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:var(--accent);color:#fff;z-index:1}
+  .rib.low{background:var(--good)}
+  .top2{display:flex;gap:7px;min-width:0}
+  .thumb{width:56px;height:56px;flex:0 0 56px;border-radius:7px;background:#fafafa;object-fit:contain;display:block}
+  .title{font-size:12px;font-weight:600;margin:0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;align-self:center}
+  .price{font-size:16px;font-weight:900;letter-spacing:-.02em;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .off{font:800 12px var(--mono);color:#fff;background:var(--accent);border-radius:5px;padding:1px 5px}
+  .was{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .was s{color:var(--mute)}
+  .mini{background:#faf9f6;border:1px solid var(--line);border-radius:7px;padding:3px 5px}
+  .mini svg{display:block;width:100%;height:24px}
+  .mini .lab{display:flex;justify-content:space-between;font:10px var(--mono);color:var(--mute)}
+  .acts{display:flex;align-items:center;gap:6px;margin-top:auto}
+  .btn{display:block;flex:1;text-align:center;text-decoration:none;background:var(--ink);color:#fff;font-weight:800;font-size:12px;padding:5px 6px;border-radius:7px}
+  .card.feat .btn{background:var(--accent)}
+  .more{background:none;border:0;padding:0;font-size:11px;font-weight:700;color:var(--blue);cursor:pointer;text-align:left}
+  .empty{text-align:center;color:var(--mute);padding:40px 0;background:#fff;border:1px dashed var(--line);border-radius:12px}
+  .sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+  .sheet.open{display:flex}
+  .panel{background:#fff;border-radius:14px;max-width:460px;width:100%;padding:16px;display:flex;flex-direction:column;gap:10px;max-height:90vh;overflow:auto}
+  .panel h3{margin:0;font-size:15px}
+  .panel .x{align-self:flex-end;background:none;border:0;font-size:20px;cursor:pointer;color:var(--sub)}
   .chart{background:#faf9f6;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
   .chart .meta{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mute)}
   .chart svg{display:block;width:100%;overflow:visible}
   .pending{font-size:12px;color:var(--mute);text-align:center;padding:12px 6px}
-  .pos{margin:2px 0}
   .pos .bar{position:relative;height:8px;border-radius:4px;background:linear-gradient(90deg,#cfe9dc,#f3efe4 50%,#f6d7c8)}
   .pos .dot{position:absolute;top:-4px;width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid #fff;transform:translateX(-50%)}
   .pos .ends{display:flex;justify-content:space-between;font:11px var(--mono);color:var(--mute);margin-top:4px}
   table.judge{width:100%;border-collapse:collapse;font-size:12.5px}
-  table.judge th,table.judge td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  table.judge th,table.judge td{padding:5px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
   table.judge th{color:var(--sub);font-weight:600;text-align:left}
   .verdict{font-size:13px;font-weight:800;border-radius:8px;padding:7px 10px}
-  .v-low{background:var(--good-soft);color:var(--good)}
-  .v-cheap{background:var(--good-soft);color:var(--good)}
+  .v-low,.v-cheap{background:var(--good-soft);color:var(--good)}
   .v-mid{background:#efeee9;color:var(--sub)}
   .v-high{background:var(--warn-soft);color:var(--warn)}
   .v-wait{background:#f4f4f2;color:var(--mute);font-weight:700}
-  details summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--blue);list-style:none}
-  details summary::-webkit-details-marker{display:none}
-  details[open] summary{margin-bottom:8px}
-  .detail{display:flex;flex-direction:column;gap:8px}
-  .btn{display:block;text-align:center;text-decoration:none;background:var(--ink);color:#fff;font-weight:800;font-size:14px;padding:10px 14px;border-radius:10px;margin-top:auto}
-  .feat .btn{background:var(--accent)}
-  .empty{text-align:center;color:var(--mute);padding:60px 0;background:#fff;border:1px dashed var(--line);border-radius:var(--radius)}
-  footer{color:var(--mute);font-size:12px;padding:40px 0 48px;line-height:1.7}
+  footer{color:var(--mute);font-size:11.5px;padding:18px 0 32px;line-height:1.7}
   footer b{color:var(--sub)}
-  @media (max-width:900px){ .grid{grid-template-columns:repeat(2,minmax(0,1fr))} .card.feat{grid-column:1/-1;grid-row:auto} }
-  @media (max-width:560px){
-    h1{font-size:21px}
-    .grid{grid-template-columns:1fr}
-    .stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-    .stat{padding:8px 10px} .stat .v{font-size:17px}
+  @media (max-width:1100px){ .row{grid-template-columns:repeat(4,minmax(0,1fr))} }
+  @media (max-width:760px){
+    .row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;padding-bottom:4px}
+    .card{flex:0 0 170px;scroll-snap-align:start}
+    h1{font-size:18px}
   }
 </style>
 </head>
@@ -94,43 +85,44 @@
     <div class="logo">PRICE<span>·</span>VERIFY</div>
     <div class="live" id="updated">불러오는 중…</div>
   </div>
-  <div class="disclose">이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다. 다른 쇼핑몰 링크도 제휴 링크로, 이를 통해 구매하시면 일정액의 수수료를 제공받습니다.</div>
+  <div class="disclose">이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</div>
   <div class="demo-bar" id="demoBar">⚠ 시연용 가상 데이터입니다 — 실제 가격이 아닙니다</div>
 </header>
 
 <main class="wrap">
-  <h1>오늘의 가격 하락 TOP</h1>
-  <p class="lede">몰별 6개 · 매일 4번 갱신 · 지금이 싼지 비싼지까지. 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.</p>
-
-  <div class="stats">
-    <div class="stat"><div class="k">오늘 가격 확인한 상품</div><div class="v" id="sTracked">-</div></div>
-    <div class="stat"><div class="k">7일 기록 중 최저 도달</div><div class="v" id="sLow">-</div></div>
-    <div class="stat"><div class="k">몰 바로가기</div><div class="jump" id="sJump">-</div></div>
+  <div class="head">
+    <h1>오늘의 가격 하락 TOP</h1>
+    <p class="lede" id="lede">오늘 할인이 가장 센 카테고리 3곳 · 매일 4번 갱신 · 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.</p>
   </div>
-
-  <div id="sections"><p class="empty">가격 기록을 불러오는 중…</p></div>
+  <div id="cats"><p class="empty">가격 기록을 불러오는 중…</p></div>
 
   <footer>
     <b>숫자 읽는 법</b><br />
-    · <b>할인율</b>: 판매처가 적은 정가가 아니라, 이 사이트가 기록한 가격과 비교한 하락률입니다. 기록 7일 이상이면 <b>최근 30일 평균가 대비</b>, 그보다 짧으면 <b>직전 기록 대비</b>로 계산하고 카드에 기준을 표시합니다. 정상가를 함께 주는 쇼핑몰은 <b>판매처 표시 정상가 대비</b>로 표시합니다.<br />
-    · <b>주목 상품</b>: 6개 중 ① 최근 7일 매일 기록이 있고 그중 최저인 상품 → ② 내린 금액이 가장 큰 상품 → ③ 할인율이 가장 큰 상품 순으로 1개를 고릅니다.<br />
-    · <b>싼지 비싼지 판정</b>: 기록이 7일 이상일 때만 표시합니다. 기록된 가격 중 최저 이하 = 기록 최저, 평균보다 5% 이상 낮음 = 평소보다 쌈, ±5% = 보통, 5% 이상 높음 = 평소보다 비쌈.<br />
-    · <b>가격 기록</b>: 하루 4번 확인하고 하루 1점(그날 가장 낮은 가격)으로 그립니다. 기록이 없는 날은 빈 간격으로 남깁니다.<br />
+    · <b>올라오는 상품</b>: 쿠팡 전 카테고리 베스트·골드박스 상품의 가격을 매일 기록하고, 오늘 내렸거나 지금 가격이 기록 중 최저인 상품만 고릅니다.<br />
+    · <b>카테고리</b>: 매 갱신마다 후보 상위 6개의 평균 할인율이 가장 높은 카테고리 3곳을 고릅니다(후보 3개 미만이면 점수를 낮춤). 그래서 날마다 바뀝니다.<br />
+    · <b>할인율</b>: 기록 7일 이상이면 최근 30일 평균가 대비, 그보다 짧으면 직전 기록 대비, 오늘 내리지 않았지만 기록 중 최저면 기록 최고가 대비입니다. 카드에 기준을 표시합니다.<br />
+    · <b>7일 최저 배지</b>: 최근 7일 매일 기록이 있고 오늘 가격이 그중 최저일 때만 붙습니다.<br />
+    · <b>지금 싼지 비싼지</b>: 카드의 "싼지 비싼지"를 누르면 큰 그래프와 판정 표가 열립니다. 판정은 기록 7일 이상일 때만 합니다.<br />
     · 방문 통계(어디서 들어왔는지)를 보기 위해 구글 애널리틱스를 사용합니다.<br />
     · 가격은 확인 시각 기준이며 배송비·쿠폰·옵션에 따라 실제 결제 금액이 다를 수 있습니다. 결제 전 판매처 화면에서 꼭 확인하세요.
   </footer>
 </main>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="panel" id="panel"></div></div>
 
 <script>
 /* ===== 설정: Supabase 공개용(publishable) 키만 (service_role/secret 키 절대 금지) ===== */
 const CONFIG = {
   SUPABASE_URL: 'https://xccmyduakzegsgmtpxxv.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1',
-  GA_ID: 'G-94YKD1HWTY',          // 구글 애널리틱스 측정 ID (G-로 시작). 비어 있으면 통계 코드를 넣지 않음
-  LIMIT: 1000,
-  PER_MALL: 6,
-  MALL_ORDER: ['쿠팡'], // 맨 위 고정. 나머지 몰은 평균 할인율 높은 순
+  GA_ID: 'G-94YKD1HWTY',
+  LIMIT: 3000,
+  CATS: 3,          // 화면에 올릴 카테고리 수
+  PER_CAT: 6,       // 카테고리당 상품 수
+  MIN_FULL: 3,      // 후보가 이보다 적으면 카테고리 점수를 낮춤
+  MALL: '쿠팡',
 };
+const CAT_ALIAS = { '로켓프레시': '식품' };
 
 /* ---------- 방문 통계 (GA4) ---------- */
 if (/^G-[A-Z0-9]+$/.test(CONFIG.GA_ID)) {
@@ -155,35 +147,10 @@ const ago = iso => {
   return `${Math.round(m / 1440)}일 전`;
 };
 const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-const slug = s => 'mall-' + encodeURIComponent(s).replace(/%/g, '');
+const md = d => d.slice(5).replace('-', '/');
 
-/* ---------- 할인율 계산 ----------
-   1) 판매처가 정상가(list_price)를 준 경우: 정상가 대비 (11번가 등 제휴 API 몰)
-   2) 기록 7일 이상: 최근 30일 평균가 대비
-   3) 그보다 짧으면: 오늘 이전 마지막 기록 대비
-   하락한 경우만 할인으로 인정 */
-function discountOf(c, offer) {
-  const cur = offer.base_price;
-  if (offer.list_price && offer.list_price > cur) {
-    return { pct: Math.round((offer.list_price - cur) * 100 / offer.list_price), amount: offer.list_price - cur,
-             ref: offer.list_price, basis: '판매처 표시 정상가 대비' };
-  }
-  if ((c.days_observed || 0) >= 7 && c.window_avg > cur) {
-    return { pct: Math.round((c.window_avg - cur) * 100 / c.window_avg), amount: c.window_avg - cur,
-             ref: c.window_avg, basis: '최근 30일 평균가 대비' };
-  }
-  const today = kstToday();
-  const prev = (Array.isArray(c.spark) ? c.spark : []).filter(p => p && p.d < today && p.p > 0).pop();
-  if (prev && prev.p > cur) {
-    return { pct: Math.round((prev.p - cur) * 100 / prev.p), amount: prev.p - cur, ref: prev.p,
-             basis: `직전 기록(${prev.d.slice(5).replace('-', '/')}) 대비` };
-  }
-  return null;
-}
-
-// A 7/30-day badge requires one distinct observed day for EVERY Korean
-// calendar day in the specified window. Gaps never count as continuous history.
-// 'spark' is 30-day recorded listing prices, not checkout-confirmed totals.
+// A 7/30-day badge is shown only when every KST calendar day in the window has
+// at least one observation (gaps never count) and today's price is at or below that minimum.
 function historyWindowStatus(c, days, now = new Date()) {
   const kstDay = new Date(now.getTime() + 9 * 3600e3).toISOString().slice(0, 10);
   const end = Date.parse(kstDay + 'T00:00:00Z');
@@ -202,9 +169,30 @@ function historyWindowStatus(c, days, now = new Date()) {
     low: complete && Number.isFinite(c.current_best) && c.current_best <= minimum };
 }
 
-// '기록 최저가' 배지: 최근 7일 매일 기록이 있고(빠진 날 없음) 오늘 가격이 그중 최저일 때만
+// '7일 최저' 배지: 최근 7일 매일 기록이 있고(빠진 날 없음) 오늘 가격이 그중 최저일 때만
 function isRecordLow(c, cur) {
   return historyWindowStatus({ spark: c.spark, current_best: cur }, 7).low;
+}
+
+/* ---------- 후보 판정 + 할인율 ----------
+   후보 = 오늘 이전 기록보다 내렸거나(drop) 지금 가격이 기록 중 최저(low)
+   할인율 기준: 7일+ 기록 → 30일 평균 대비 / 아니면 직전 기록 대비 / 내리진 않았지만 최저 → 기록 최고가 대비 */
+function judgeCandidate(c, cur) {
+  const today = kstToday();
+  const prev = (Array.isArray(c.spark) ? c.spark : []).filter(p => p && p.d < today && p.p > 0);
+  if (!prev.length || !(cur > 0)) return null;
+  const last = prev[prev.length - 1];
+  const minPrev = Math.min(...prev.map(p => p.p)), maxPrev = Math.max(...prev.map(p => p.p));
+  const drop = cur < last.p;
+  const low = cur < minPrev || (cur <= minPrev && maxPrev > cur);
+  if (!drop && !low) return null;
+  let ref, basis;
+  if ((c.days_observed || 0) >= 7 && c.window_avg > cur) { ref = c.window_avg; basis = '최근 30일 평균가 대비'; }
+  else if (drop) { ref = last.p; basis = `직전 기록(${md(last.d)}) 대비`; }
+  else { ref = maxPrev; basis = '기록 최고가 대비 · 기록 중 최저'; }
+  const pct = Math.round((ref - cur) * 100 / ref);
+  if (pct < 1) return null;
+  return { pct, amount: ref - cur, ref, basis, low, drop };
 }
 
 function verdictOf(c, cur) {
@@ -218,11 +206,24 @@ function verdictOf(c, cur) {
   return { cls: 'v-mid', text: '보통 가격' };
 }
 
-/* ---------- 그래프: 날짜별 가격 + 30일 평균 점선 ---------- */
-function chart(c, cur, big) {
+/* ---------- 카드마다 붙는 가격 그래프 ---------- */
+function mini(c) {
+  const pts = (Array.isArray(c.spark) ? c.spark : []).filter(p => p && p.p > 0);
+  if (pts.length < 2) return `<div class="mini"><div class="lab"><span>기록 ${pts.length}일차</span></div></div>`;
+  const W = 120, H = 30, P = 4, ps = pts.map(p => p.p);
+  const lo = Math.min(...ps), hi = Math.max(...ps), rg = Math.max(1, hi - lo);
+  const X = i => P + i * (W - 2 * P) / (pts.length - 1), Y = p => H - P - (p - lo) / rg * (H - 2 * P);
+  const line = pts.map((p, i) => `${X(i).toFixed(1)},${Y(p.p).toFixed(1)}`).join(' ');
+  const lx = X(pts.length - 1).toFixed(1), ly = Y(pts[pts.length - 1].p).toFixed(1);
+  return `<div class="mini"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${pts.length}일 가격 추이"><polyline fill="none" stroke="#16181d" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" points="${line}"/><line x1="${lx}" y1="${ly}" x2="${lx}" y2="${ly}" stroke="#d9480f" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+    <div class="lab"><span>${md(pts[0].d)}</span><span>${pts.length}일 · 최저 ${won(lo)}</span></div></div>`;
+}
+
+/* ---------- 상세: 큰 그래프 + 위치 막대 + 판정 표 ---------- */
+function chart(c) {
   const pts = (Array.isArray(c.spark) ? c.spark : []).filter(p => p && p.p > 0);
   if (pts.length < 2) return `<div class="chart"><div class="pending">가격 기록 쌓는 중 · ${pts.length}일차</div></div>`;
-  const W = 300, H = big ? 120 : 64, P = 7;
+  const W = 300, H = 120, P = 7;
   const prices = pts.map(p => p.p).concat(c.window_avg ? [c.window_avg] : []);
   const lo = Math.min(...prices), hi = Math.max(...prices), range = Math.max(1, hi - lo);
   const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d), span = Math.max(1, t1 - t0);
@@ -232,7 +233,6 @@ function chart(c, cur, big) {
   const last = pts[pts.length - 1];
   const avg = c.window_avg && (c.days_observed || 0) >= 2
     ? `<line x1="${P}" x2="${W - P}" y1="${Y(c.window_avg).toFixed(1)}" y2="${Y(c.window_avg).toFixed(1)}" stroke="#8b919b" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : '';
-  const fmt = d => d.slice(5).replace('-', '/');
   return `<div class="chart">
     <div class="meta"><span>최고 ${won(Math.max(...pts.map(p => p.p)))}</span>${avg ? '<span>점선 = 30일 평균</span>' : ''}<span>최저 ${won(Math.min(...pts.map(p => p.p)))}</span></div>
     <svg viewBox="0 0 ${W} ${H}" height="${H}" preserveAspectRatio="none" role="img" aria-label="최근 ${pts.length}일 가격 추이">
@@ -240,7 +240,7 @@ function chart(c, cur, big) {
       <polyline fill="none" stroke="#16181d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${line}"/>
       <line x1="${X(last.d).toFixed(1)}" y1="${Y(last.p).toFixed(1)}" x2="${X(last.d).toFixed(1)}" y2="${Y(last.p).toFixed(1)}" stroke="#d9480f" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
     </svg>
-    <div class="meta"><span>${fmt(pts[0].d)}</span><span>${pts.length}일 기록</span><span>${fmt(last.d)}</span></div>
+    <div class="meta"><span>${md(pts[0].d)}</span><span>${pts.length}일 기록</span><span>${md(last.d)}</span></div>
   </div>`;
 }
 
@@ -253,110 +253,110 @@ function position(c, cur) {
   </div>`;
 }
 
-function judgeTable(c, cur) {
-  const v = verdictOf(c, cur);
-  const enough = (c.days_observed || 0) >= 7;
-  return `<div class="detail">
+function detailHtml(e) {
+  const { c, o, d } = e, cur = o.base_price, v = verdictOf(c, cur), enough = (c.days_observed || 0) >= 7;
+  return `<button class="x" aria-label="닫기" data-close>×</button>
+    <h3>${esc(c.title)}</h3>
+    <div class="price">${won(cur)}<span class="off">-${d.pct}%</span></div>
+    <div class="was"><s>${won(d.ref)}</s> · ${esc(d.basis)}</div>
+    ${chart(c)}
     ${position(c, cur)}
     <table class="judge">
       <tr><th>오늘 가격</th><td><b>${won(cur)}</b></td></tr>
       <tr><th>최근 30일 평균</th><td>${enough ? won(c.window_avg) : '-'}</td></tr>
       <tr><th>최근 30일 최저</th><td>${enough ? won(c.window_min) : '-'}</td></tr>
       <tr><th>최근 30일 최고</th><td>${enough ? won(c.window_max) : '-'}</td></tr>
-      <tr><th>기록 시작</th><td>${c.observed_since ? c.observed_since.slice(5).replace('-', '/') + ` (${c.days_observed}일 기록)` : '-'}</td></tr>
+      <tr><th>기록 시작</th><td>${c.observed_since ? md(c.observed_since) + ` (${c.days_observed}일 기록)` : '-'}</td></tr>
     </table>
     <div class="verdict ${v.cls}">${v.text}</div>
-  </div>`;
+    <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
+       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}">${esc(o.mall)}에서 보기 · ${ago(o.checked_at)} 확인</a>`;
 }
+
+let ENTRIES = new Map();
 
 function cardHtml(e, featured) {
   const { c, o, d } = e;
-  const low = isRecordLow(c, o.base_price);
-  const badges = [
-    featured ? '<span class="badge hot">주목</span>' : '',
-    low ? '<span class="badge low">7일 매일 기록 중 최저</span>' : '',
-    o.is_rocket ? '<span class="badge">로켓배송</span>' : '',
-  ].join('');
-  const rel = 'sponsored noopener noreferrer';
+  const low7 = isRecordLow(c, o.base_price);
+  const rib = featured ? '<span class="rib">주목</span>' : (low7 ? '<span class="rib low">7일 최저</span>' : '');
   return `<article class="card ${featured ? 'feat' : ''}">
-    <div class="row"><span>${badges}</span>${featured && e.why ? `<span class="why">${esc(e.why)}</span>` : ''}</div>
-    <div class="head">
-      ${c.image_url ? `<img class="thumb" src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="thumb"></div>'}
-      <div style="min-width:0">
-        <h3 class="title">${esc(c.title)}</h3>
-        <div class="price">${won(o.base_price)}<span class="off">-${d.pct}%</span></div>
-        <div class="was"><s>${won(d.ref)}</s> · ${esc(d.basis)}</div>
-      </div>
-    </div>
-    ${chart(c, o.base_price, featured)}
-    ${featured ? judgeTable(c, o.base_price)
-      : `<details><summary>지금 싼지 비싼지 보기</summary>${judgeTable(c, o.base_price)}</details>`}
-    <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="${rel}"
-       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}">${esc(o.mall)}에서 보기 · ${ago(o.checked_at)} 확인</a>
+    ${rib}
+    <div class="top2">${c.image_url ? `<img class="thumb" src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="thumb"></div>'}
+    <h3 class="title">${esc(c.title)}</h3></div>
+    <div class="price">${won(o.base_price)}<span class="off">-${d.pct}%</span></div>
+    <div class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s> · ${esc(d.basis)}</div>
+    ${mini(c)}
+    <div class="acts"><button class="more" data-detail="${esc(c.id)}">싼지 비싼지</button>
+    <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
+       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}">${esc(o.mall)}에서 보기</a></div>
   </article>`;
 }
 
-/* ---------- 몰별 상위 6개 + 주목 상품 ---------- */
-function buildSections(cards) {
-  const byMall = new Map();
+/* ---------- 전 카테고리 중 오늘 할인이 센 3곳 × 할인율 순 6개 ---------- */
+function buildCategories(cards) {
+  const byCat = new Map();
+  ENTRIES = new Map();
   for (const c of cards) {
-    for (const o of (c.offers || [])) {
-      if (!o.is_fresh || !o.is_affiliate || !(o.base_price > 0)) continue;
-      const d = discountOf(c, o);
-      if (!d || d.pct < 1) continue;
-      if (!byMall.has(o.mall)) byMall.set(o.mall, []);
-      byMall.get(o.mall).push({ c, o, d });
-    }
+    const o = (c.offers || []).find(o => o.mall === CONFIG.MALL && o.is_fresh && o.is_affiliate && o.base_price > 0);
+    if (!o) continue;
+    const d = judgeCandidate(c, o.base_price);
+    if (!d) continue;
+    const cat = CAT_ALIAS[c.category] || c.category || '기타';
+    const e = { c, o, d };
+    ENTRIES.set(String(c.id), e);
+    if (!byCat.has(cat)) byCat.set(cat, []);
+    byCat.get(cat).push(e);
   }
-  const sections = [];
-  for (const [mall, list] of byMall) {
-    if (list.length < CONFIG.PER_MALL) continue;              // 6개가 안 되는 몰은 숨김
+  const cats = [];
+  for (const [name, list] of byCat) {
     list.sort((a, b) => b.d.pct - a.d.pct || b.d.amount - a.d.amount);
-    const top = list.slice(0, CONFIG.PER_MALL);
-    // 주목: ① 기록 최저가 도달 중 할인율 최대 → ② 내린 금액 최대 → ③ 할인율 최대
-    const lows = top.filter(e => isRecordLow(e.c, e.o.base_price));
-    let feat, why;
-    if (lows.length) { feat = lows[0]; why = `7일 기록 중 최저 · -${feat.d.pct}%`; }
-    else {
-      feat = top.slice().sort((a, b) => b.d.amount - a.d.amount)[0];
-      why = top.length > 1 && feat !== top[0] ? `6개 중 가장 많이 내림 · ${won(feat.d.amount)}↓` : `할인율 1위 · -${feat.d.pct}%`;
-    }
-    feat.why = why;
-    const rest = top.filter(e => e !== feat);
-    const bases = [...new Set(top.map(e => e.d.basis.replace(/\(.*\)/, '')))].join(' / ');
-    const avgPct = top.reduce((s, e) => s + e.d.pct, 0) / top.length;
-    sections.push({ mall, feat, rest, bases, avgPct, total: list.length });
+    const top = list.slice(0, CONFIG.PER_CAT);
+    const avg = top.reduce((s, e) => s + e.d.pct, 0) / top.length;
+    const score = avg * Math.min(1, top.length / CONFIG.MIN_FULL);
+    cats.push({ name, top, avg, score, total: list.length });
   }
-  const fixed = m => { const i = CONFIG.MALL_ORDER.indexOf(m); return i < 0 ? 99 : i; };
-  sections.sort((a, b) => fixed(a.mall) - fixed(b.mall) || b.avgPct - a.avgPct);
-  return sections;
+  cats.sort((a, b) => b.score - a.score);
+  return { shown: cats.slice(0, CONFIG.CATS), all: cats };
 }
 
 function render(cards) {
-  const sections = buildSections(cards);
-  document.getElementById('sTracked').textContent = cards.length.toLocaleString('ko-KR') + '개';
-  document.getElementById('sLow').textContent =
-    cards.filter(c => isRecordLow(c, c.current_best)).length.toLocaleString('ko-KR') + '개';
-  document.getElementById('sJump').innerHTML = sections.length
-    ? sections.map(s => `<a href="#${slug(s.mall)}">${esc(s.mall)}</a>`).join(' · ') : '<span class="basis">준비 중</span>';
-  const box = document.getElementById('sections');
-  if (!sections.length) {
-    box.innerHTML = `<p class="empty">할인율을 계산할 가격 기록을 쌓는 중입니다.<br>어제 기록이 있는 상품부터 하루 4번 갱신되며 순위가 채워집니다.</p>`;
+  const { shown, all } = buildCategories(cards);
+  const box = document.getElementById('cats');
+  const candidates = all.reduce((s, c) => s + c.total, 0);
+  document.getElementById('lede').textContent =
+    `오늘 가격 확인 ${cards.length.toLocaleString('ko-KR')}개 · 내렸거나 기록 최저 ${candidates}개 (${all.length}개 카테고리) 중 할인이 가장 센 ${shown.length}곳 · 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.`;
+  if (!shown.length) {
+    box.innerHTML = `<p class="empty">오늘은 아직 가격이 내린 상품이 없습니다.<br>하루 4번 갱신되며 기록이 쌓이는 대로 채워집니다.</p>`;
     return;
   }
-  box.innerHTML = sections.map(s => `<section class="mall-sec" id="${slug(s.mall)}">
-      <div class="sec-head"><h2>${esc(s.mall)} 가격 하락 TOP ${CONFIG.PER_MALL}</h2>
-        <span class="basis">오늘 할인 확인 ${s.total}개 중 · 기준: ${esc(s.bases)}</span></div>
-      <div class="grid">${cardHtml(s.feat, true)}${s.rest.map(e => cardHtml(e, false)).join('')}</div>
+  // 화면 전체에서 주목 1개: 7일 최저 중 할인율 최대 → 없으면 내린 금액 최대
+  const pool = shown.flatMap(s => s.top);
+  const lows = pool.filter(e => isRecordLow(e.c, e.o.base_price)).sort((a, b) => b.d.pct - a.d.pct);
+  const feat = lows[0] || pool.slice().sort((a, b) => b.d.amount - a.d.amount)[0];
+  box.innerHTML = shown.map((s, i) => `<section class="cat">
+      <div class="cat-head"><h2>${i + 1}. ${esc(s.name)}</h2>
+        <span class="meta">후보 ${s.total}개 · 상위 평균 -${Math.round(s.avg)}%</span></div>
+      <div class="row">${s.top.map(e => cardHtml(e, e === feat)).join('')}</div>
     </section>`).join('');
+  track('top_categories', { cats: shown.map(s => s.name).join(',') });
 }
 
+/* ---------- 상세 열기/닫기 + 클릭 기록 ---------- */
+const sheet = document.getElementById('sheet'), panel = document.getElementById('panel');
 document.addEventListener('click', ev => {
+  const more = ev.target.closest('[data-detail]');
+  if (more) {
+    const e = ENTRIES.get(more.dataset.detail);
+    if (e) { panel.innerHTML = detailHtml(e); sheet.classList.add('open'); track('detail_open', { product_id: e.c.id }); }
+    return;
+  }
+  if (ev.target === sheet || ev.target.closest('[data-close]')) { sheet.classList.remove('open'); return; }
   const a = ev.target.closest('a.btn[data-mall]');
   if (a) track('affiliate_click', { mall: a.dataset.mall, product_id: a.dataset.pid });
 });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') sheet.classList.remove('open'); });
 
-/* ---------- 데이터 ---------- */
+/* ---------- 데이터 (1,000개씩 나눠 전부 읽음) ---------- */
 async function api(path) {
   const headers = { apikey: CONFIG.SUPABASE_ANON_KEY };
   if (!CONFIG.SUPABASE_ANON_KEY.startsWith('sb_')) headers.Authorization = `Bearer ${CONFIG.SUPABASE_ANON_KEY}`;
@@ -364,15 +364,24 @@ async function api(path) {
   if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
   return res.json();
 }
+async function fetchAll() {
+  const out = [];
+  for (let off = 0; off < CONFIG.LIMIT; off += 1000) {
+    const page = await api(`product_cards?select=*&order=last_checked.desc&limit=1000&offset=${off}`);
+    out.push(...page);
+    if (page.length < 1000) break;
+  }
+  return out;
+}
 
 async function load() {
   const demo = new URLSearchParams(location.search).has('demo');
   let cards;
   try {
     if (demo) { document.getElementById('demoBar').style.display = 'block'; cards = demoData(); }
-    else cards = await api(`product_cards?select=*&order=last_checked.desc&limit=${CONFIG.LIMIT}`);
+    else cards = await fetchAll();
   } catch (e) {
-    document.getElementById('sections').innerHTML = `<p class="empty">데이터를 불러오지 못했습니다. (${esc(e.message).slice(0, 120)})</p>`;
+    document.getElementById('cats').innerHTML = `<p class="empty">데이터를 불러오지 못했습니다. (${esc(e.message).slice(0, 120)})</p>`;
     document.getElementById('updated').textContent = '연결 오류';
     return;
   }
@@ -385,26 +394,25 @@ async function load() {
 function demoData() {
   const now = Date.now(), iso = h => new Date(now - h * 3600e3).toISOString();
   const day = i => new Date(now + 9 * 3600e3 - i * 864e5).toISOString().slice(0, 10);
-  const mk = (id, title, prices, rocket) => {
+  let n = 0;
+  const mk = (cat, title, prices) => {
     const spark = prices.map((p, i) => ({ d: day(prices.length - 1 - i), p }));
-    const win = spark.slice(-30).map(s => s.p), cur = prices[prices.length - 1];
-    return { id, title, image_url: '', current_best: cur, best_mall: '쿠팡', days_observed: spark.length,
+    const win = spark.map(s => s.p), cur = prices[prices.length - 1];
+    return { id: 'd' + (++n), category: cat, title, image_url: '', current_best: cur, days_observed: spark.length,
       observed_since: spark[0].d, window_min: Math.min(...win), window_max: Math.max(...win),
-      window_avg: Math.round(win.reduce((a, b) => a + b, 0) / win.length), spark, last_checked: iso(2),
-      offers: [{ mall: '쿠팡', base_price: cur, aff_url: 'https://example.com', is_affiliate: true, is_fresh: true,
-                 in_stock: true, is_rocket: rocket, checked_at: iso(2) }] };
+      window_avg: Math.round(win.reduce((a, b) => a + b, 0) / win.length), spark, last_checked: iso(1),
+      offers: [{ mall: '쿠팡', base_price: cur, aff_url: 'https://example.com', is_affiliate: true, is_fresh: true, checked_at: iso(1) }] };
   };
-  const wave = (n, base, amp, end) => Array.from({ length: n }, (_, i) => i === n - 1 ? end : Math.round(base + amp * Math.sin(i / 2)));
-  return [
-    mk('d1', '[시연] 무선 로봇청소기 흡입력 7000Pa', wave(14, 430000, 18000, 349000), true),
-    mk('d2', '[시연] 27인치 QHD 모니터', wave(10, 259000, 9000, 229000), true),
-    mk('d3', '[시연] 액체 세탁세제 2L x 6개', wave(12, 23900, 900, 18900), true),
-    mk('d4', '[시연] 물티슈 캡형 100매 x 10팩', [14900, 14500, 13900], true),
-    mk('d5', '[시연] 블루투스 이어폰', [59000, 52000], false),
-    mk('d6', '[시연] 에어프라이어 5.5L', wave(9, 99000, 4000, 87000), true),
-    mk('d7', '[시연] 생수 2L x 12병', wave(8, 7900, 300, 7400), true),
-    mk('d8', '[시연] 전기요 싱글', [45900, 46900], true),
-  ];
+  const out = [];
+  const cats = { '여성패션': [59000, 0.45], '가전디지털': [259000, 0.22], '주방용품': [32900, 0.18], '식품': [19900, 0.08], '생활용품': [12900, 0.04] };
+  for (const [cat, [base, maxOff]] of Object.entries(cats)) {
+    for (let i = 0; i < 8; i++) {
+      const off = maxOff * (1 - i / 9), b = Math.round(base * (1 + i * 0.07));
+      const hist = Array.from({ length: 6 + (i % 4) }, (_, k) => Math.round(b * (1 + 0.02 * Math.sin(k))));
+      out.push(mk(cat, `[시연] ${cat} 상품 ${i + 1}`, hist.concat([Math.round(b * (1 - off))])));
+    }
+  }
+  return out;
 }
 
 load();
