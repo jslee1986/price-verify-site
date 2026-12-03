@@ -27,7 +27,7 @@
   .lede{color:var(--sub);margin:0;font-size:12.5px}
   #cats{display:grid;grid-template-columns:1fr 1fr;gap:14px 34px;position:relative}
   /* PC: 왼쪽·오른쪽 카테고리 사이 세로 분리선 */
-  #cats::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:repeating-linear-gradient(to bottom,#b9b2a3 0 8px,transparent 8px 14px)}
+  #cats::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:4px;margin-left:-2px;border-radius:2px;background:var(--ink)}
   #cats > .empty{grid-column:1/-1}
   /* 카테고리마다 색 있는 판으로 구분 (이웃한 판끼리 색이 다르게) */
   .cat{margin:0;min-width:0;padding:10px 10px 12px;border-radius:14px;background:#ebe6dc;border:1px solid #d9d2c3}
