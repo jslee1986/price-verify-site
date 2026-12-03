@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PRICE VERIFY · 오늘의 주목 3픽 · 쿠팡 가격 하락 기록</title>
-<meta name="description" content="쿠팡 상품 가격을 매일 직접 기록해, 카테고리마다 가장 많이 내린 상품 중 평소보다 유난히 크게 내린 3개를 매일 골라 보여줍니다." />
+<title>PRICE VERIFY · 카테고리별 하락 TOP3 · 쿠팡 가격 하락 기록</title>
+<meta name="description" content="쿠팡 상품 가격을 매일 직접 기록해, 오늘 할인이 가장 센 카테고리 3곳의 가격 하락 상품을 보여줍니다." />
 <style>
   :root{
     --bg:#f4f3ef; --card:#fff; --ink:#16181d; --sub:#5d6470; --mute:#8b919b; --line:#e3e1da;
@@ -69,29 +69,10 @@
   .v-mid{background:#efeee9;color:var(--sub)}
   .v-high{background:var(--warn-soft);color:var(--warn)}
   .v-wait{background:#f4f4f2;color:var(--mute);font-weight:700}
-  .picks{margin:2px 0 14px}
-  .prow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-  .pick{background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:12px 12px 10px;display:grid;grid-template-columns:84px minmax(0,1fr);gap:6px 12px;position:relative;min-width:0}
-  .pick:first-child{border-color:var(--accent)}
-  .pick .no{position:absolute;top:-10px;left:10px;background:var(--ink);color:#fff;font:900 12px var(--mono);padding:2px 8px;border-radius:6px}
-  .pick:first-child .no{background:var(--accent)}
-  .pthumb{width:84px;height:84px;border-radius:9px;object-fit:contain;background:#fafafa;display:block}
-  .pmain{min-width:0;display:flex;flex-direction:column;gap:2px}
-  .chip{font-size:11px;font-weight:700;color:var(--sub)}
-  .chip b{color:var(--good)}
-  .ptitle{font-size:13px;font-weight:700;margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35}
-  .pick .price{font-size:21px}
-  .why{grid-column:1/-1;font-size:11.5px;line-height:1.4;background:var(--good-soft);color:var(--good);border-radius:7px;padding:5px 8px;font-weight:600}
-  .pick .mini,.pick .acts{grid-column:1/-1}
-  .pick .btn{background:var(--accent);font-size:13px;padding:7px 6px}
-  .sec-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:4px 0 8px;border-top:1px solid var(--line);padding-top:12px}
-  .sec-head h2{font-size:16px;margin:0}
-  .sec-head .meta{font-size:11.5px;color:var(--mute)}
   .optnote{font-size:11.5px;color:var(--warn);background:var(--warn-soft);border-radius:7px;padding:5px 8px}
   footer{color:var(--mute);font-size:11.5px;padding:18px 0 32px;line-height:1.7}
   footer b{color:var(--sub)}
   @media (max-width:1100px){ .row{grid-template-columns:repeat(4,minmax(0,1fr))} }
-  @media (max-width:900px){ .prow{grid-template-columns:1fr} }
   @media (max-width:760px){
     .row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;padding-bottom:4px}
     .card{flex:0 0 170px;scroll-snap-align:start}
@@ -111,25 +92,13 @@
 
 <main class="wrap">
   <div class="head">
-    <h1>오늘의 주목 3픽</h1>
-    <p class="lede" id="lede">카테고리마다 가장 많이 내린 1개를 뽑고, 그중 평소보다 유난히 크게 내린 3개 · 매일 4번 갱신 · 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.</p>
+    <h1>카테고리별 하락 TOP3</h1>
+    <p class="lede" id="lede">오늘 할인이 가장 센 카테고리 3곳 · 매일 4번 갱신 · 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.</p>
   </div>
-  <section class="picks" id="picks"></section>
-  <div class="sec-head"><h2>카테고리별 하락 TOP</h2><span class="meta" id="catMeta"></span></div>
   <div id="cats"><p class="empty">가격 기록을 불러오는 중…</p></div>
 
   <footer>
-    <b>숫자 읽는 법</b><br />
-    · <b>오늘의 주목 3픽</b>: 서로 다른 물건을 비교하지 않도록 카테고리마다 따로 1위를 뽑습니다(같은 카테고리 안에서 할인율과 내린 금액 기준). 그다음 각 1위가 그 카테고리의 평소 하락폭(지난 기록에서 가격이 내릴 때의 보통 폭)보다 몇 배 크게 내렸는지로 3개를 고릅니다. 기록 3일 미만, 5% 미만이나 40% 넘는 하락, 이전 가격의 딱 절반·3분의 1처럼 묶음이 바뀐 듯한 가격, 오늘 새 최저가 아닌 상품(잠깐 올랐다 돌아온 가격), 같은 가격대를 오르내리기만 하는 상품, 날짜마다 값이 다른 여행·숙박 상품은 뽑지 않습니다.<br />
-    · <b>옵션 변경</b>: 쿠팡 링크의 옵션 번호와 상품명에서 읽은 용량·개수가 바뀌면, 바뀌기 전 기록은 같은 물건이 아니므로 할인율·그래프 계산에서 뺍니다.<br />
-    · <b>올라오는 상품</b>: 쿠팡 전 카테고리 베스트·골드박스 상품의 가격을 매일 기록하고, 오늘 내렸거나 지금 가격이 기록 중 최저인 상품만 고릅니다.<br />
-    · <b>카테고리</b>: 매 갱신마다 후보 상위 6개의 평균 할인율이 가장 높은 카테고리 3곳을 고릅니다(후보 3개 미만이면 점수를 낮춤). 그래서 날마다 바뀝니다.<br />
-    · <b>할인율</b>: 기록 7일 이상이면 최근 30일 평균가 대비, 그보다 짧으면 직전 기록 대비, 오늘 내리지 않았지만 기록 중 최저면 기록 최고가 대비입니다. 카드에 기준을 표시합니다.<br />
-    · <b>제외</b>: 하루 새 50% 넘게 떨어졌거나 기록 안에서 가격이 2배 넘게 오르내린 상품은 옵션·용량이 바뀐 경우가 많아 할인으로 보지 않습니다.<br />
-    · <b>7일 최저 배지</b>: 최근 7일 매일 기록이 있고 오늘 가격이 그중 최저일 때만 붙습니다.<br />
-    · <b>지금 싼지 비싼지</b>: 카드의 "싼지 비싼지"를 누르면 큰 그래프와 판정 표가 열립니다. 판정은 기록 7일 이상일 때만 합니다.<br />
-    · 방문 통계(어디서 들어왔는지)를 보기 위해 구글 애널리틱스를 사용합니다.<br />
-    · 가격은 확인 시각 기준이며 배송비·쿠폰·옵션에 따라 실제 결제 금액이 다를 수 있습니다. 결제 전 판매처 화면에서 꼭 확인하세요.
+    가격은 확인 시각 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. · 방문 통계에 구글 애널리틱스를 사용합니다.
   </footer>
 </main>
 
@@ -148,12 +117,6 @@ const CONFIG = {
   MALL: '쿠팡',
   MAX_PCT: 50,      // 이보다 큰 하락은 옵션 변경 의심 → 제외
   MAX_SWING: 2,     // 기록 최고가가 최저가의 2배를 넘으면 제외
-  PICKS: 3,         // 오늘의 주목 픽 개수
-  PICK_MIN_DAYS: 3, // 같은 옵션 기록이 이보다 짧으면 픽에서 제외
-  PICK_MIN_PCT: 5,  // 이보다 작게 내린 상품은 픽에서 제외
-  PICK_MIN_RATIO: 1.5, // 카테고리 평소 하락폭의 이 배수 이상일 때만 픽
-  PICK_MAX_PCT: 40, // 픽은 이보다 크게 내린 상품 제외 (묶음·옵션 변경일 가능성이 큼)
-  PICK_SKIP_CATS: /투어|여행|티켓|숙박/, // 날짜·객실에 따라 값이 다른 상품은 할인으로 보지 않음
 };
 const CAT_ALIAS = { '로켓프레시': '식품' };
 
@@ -227,33 +190,11 @@ function comparableView(c, o) {
     window_avg: ps.length ? Math.round(ps.reduce((a, b) => a + b, 0) / ps.length) : null };
 }
 
-// 같은 두 가격대를 크게(15%+) 오르내리기만 하는 상품 (예: 15,200 ↔ 7,900) → 진짜 할인으로 보기 어려움
-function isFlipFlop(c) {
-  const ps = (c.spark || []).map(p => p.p);
-  let last = 0, flips = 0;
-  for (let i = 1; i < ps.length; i++) {
-    const r = (ps[i] - ps[i - 1]) / ps[i - 1];
-    if (Math.abs(r) < 0.15) continue;
-    const sgn = Math.sign(r);
-    if (last && sgn !== last) flips++;
-    last = sgn;
-  }
-  return flips >= 2;
-}
-
 // 지금 가격이 이전 가격의 정확히 1/2·1/3·1/4·2/3 근처면 묶음 개수가 바뀐 경우가 많음 (예: 25,400 → 12,710)
 function looksLikePackChange(e) {
   const r = e.o.base_price / e.d.ref;
   return [1 / 2, 1 / 3, 1 / 4, 2 / 3].some(k => Math.abs(r - k) <= 0.02);
 }
-// 픽은 오늘 '새 최저'일 때만: 잠깐 올랐다가 원래 가격으로 돌아온 것(7,080 → 8,560 → 7,080)은 할인이 아님
-function isNewLow(e) {
-  const prev = (e.c.spark || []).filter(p => p.d < kstToday()).map(p => p.p);
-  return prev.length > 0 && e.o.base_price < Math.min(...prev);
-}
-
-const median = a => { if (!a.length) return null; const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
-
 /* ---------- 후보 판정 + 할인율 ----------
    후보 = 오늘 이전 기록보다 내렸거나(drop) 지금 가격이 기록 중 최저(low)
    할인율 기준: 7일+ 기록 → 30일 평균 대비 / 아니면 직전 기록 대비 / 내리진 않았지만 최저 → 기록 최고가 대비 */
@@ -362,8 +303,8 @@ let ENTRIES = new Map();
 function cardHtml(e) {
   const { c, o, d } = e;
   const low7 = isRecordLow(c, o.base_price);
-  const rib = e.pickNo ? `<span class="rib">3픽 ${e.pickNo}</span>` : (low7 ? '<span class="rib low">7일 최저</span>' : '');
-  return `<article class="card ${e.pickNo ? 'feat' : ''}">
+  const rib = low7 ? '<span class="rib low">7일 최저</span>' : '';
+  return `<article class="card">
     ${rib}
     <div class="top2">${c.image_url ? `<img class="thumb" src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="thumb"></div>'}
     <h3 class="title">${esc(c.title)}</h3></div>
@@ -376,45 +317,19 @@ function cardHtml(e) {
   </article>`;
 }
 
-function pickHtml(e, i) {
-  const { c, o, d, pick } = e;
-  const low7 = isRecordLow(c, o.base_price);
-  return `<article class="pick">
-    <span class="no">${i + 1}</span>
-    ${c.image_url ? `<img class="pthumb" src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="pthumb"></div>'}
-    <div class="pmain">
-      <div class="chip">${esc(pick.cat)}${low7 ? ' · <b>7일 최저</b>' : ''}</div>
-      <h3 class="ptitle">${esc(c.title)}</h3>
-      <div class="price">${won(o.base_price)}<span class="off">-${d.pct}%</span></div>
-      <div class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s> · ${esc(d.basis)}</div>
-    </div>
-    <div class="why">${esc(pick.cat)} 후보 ${pick.n}개 중 1위 · 이 카테고리는 내려도 보통 -${pick.base}%인데 오늘 -${d.pct}%${pick.global ? ' (평소 폭은 전체 기준)' : ''}</div>
-    ${mini(c)}
-    <div class="acts"><button class="more" data-detail="${esc(c.id)}">싼지 비싼지</button>
-    <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
-       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="pick">${esc(o.mall)}에서 보기</a></div>
-  </article>`;
-}
-
 /* ---------- 전 카테고리 중 오늘 할인이 센 3곳 × 할인율 순 6개 ---------- */
 function buildCategories(cards) {
-  const byCat = new Map(), drops = new Map();
-  const today = kstToday();
+  const byCat = new Map();
   ENTRIES = new Map();
   for (const raw of cards) {
     const o = (raw.offers || []).find(o => o.mall === CONFIG.MALL && o.is_fresh && o.is_affiliate && o.base_price > 0);
     if (!o) continue;
     const c = comparableView(raw, o);
     const cat = CAT_ALIAS[c.category] || c.category || '기타';
-    // 카테고리의 '평소 하락폭': 오늘 이전 기록에서 가격이 내렸던 날의 하락률(1~50%)
-    const past = c.spark.filter(p => p.d < today);
-    for (let i = 1; i < past.length; i++) {
-      const r = (past[i - 1].p - past[i].p) * 100 / past[i - 1].p;
-      if (r >= 1 && r <= CONFIG.MAX_PCT) { if (!drops.has(cat)) drops.set(cat, []); drops.get(cat).push(r); }
-    }
     const d = judgeCandidate(c, o.base_price);
     if (!d) continue;
     const e = { c, o, d, cat };
+    if (looksLikePackChange(e)) continue;   // 이전가의 딱 1/2·1/3 등 → 묶음 변경 의심, 목록에서도 제외
     ENTRIES.set(String(c.id), e);
     if (!byCat.has(cat)) byCat.set(cat, []);
     byCat.get(cat).push(e);
@@ -428,50 +343,15 @@ function buildCategories(cards) {
     cats.push({ name, list, top, avg, score, total: list.length });
   }
   cats.sort((a, b) => b.score - a.score);
-  return { shown: cats.slice(0, CONFIG.CATS), all: cats, picks: pickThree(cats, drops) };
-}
-
-/* ---------- 오늘의 주목 3픽 ----------
-   1) 카테고리마다 따로 1위: 같은 카테고리 후보끼리 할인율(60%)·내린 금액(40%) 순위 + 7일 최저 가산
-      (TV와 물티슈를 서로 비교하지 않음)
-   2) 각 1위가 '그 카테고리 평소 하락폭'의 몇 배인지로 줄 세워 상위 3개 (모두 다른 카테고리) */
-function pickThree(cats, drops) {
-  const allDrops = [].concat(...drops.values());
-  const globalBase = allDrops.length >= 10 ? median(allDrops) : 5;
-  const pctRank = (arr, x) => arr.length < 2 ? 1 : arr.filter(y => y <= x).length / arr.length;
-  const champs = [];
-  for (const { name, list } of cats) {
-    if (CONFIG.PICK_SKIP_CATS.test(name)) continue;
-    const elig = list.filter(e => (e.c.days_observed || 0) >= CONFIG.PICK_MIN_DAYS &&
-      e.d.pct >= CONFIG.PICK_MIN_PCT && e.d.pct <= CONFIG.PICK_MAX_PCT &&
-      isNewLow(e) && !looksLikePackChange(e) && !isFlipFlop(e.c));
-    if (!elig.length) continue;
-    const pcts = list.map(e => e.d.pct), amts = list.map(e => e.d.amount);
-    const inCat = e => 0.6 * pctRank(pcts, e.d.pct) + 0.4 * pctRank(amts, e.d.amount) + (isRecordLow(e.c, e.o.base_price) ? 0.1 : 0);
-    elig.sort((a, b) => inCat(b) - inCat(a) || b.d.pct - a.d.pct);
-    const champ = elig[0], own = drops.get(name) || [];
-    const global = own.length < 10;
-    const base = Math.max(1, Math.round(global ? globalBase : median(own)));
-    champ.pick = { cat: name, n: list.length, base, global, ratio: champ.d.pct / Math.max(base, 2) };
-    champs.push(champ);
-  }
-  champs.sort((a, b) => b.pick.ratio - a.pick.ratio || b.d.pct - a.d.pct);
-  const picks = champs.filter(e => e.pick.ratio >= CONFIG.PICK_MIN_RATIO).slice(0, CONFIG.PICKS);
-  picks.forEach((e, i) => { e.pickNo = i + 1; });
-  return picks;
+  return { shown: cats.slice(0, CONFIG.CATS), all: cats };
 }
 
 function render(cards) {
-  const { shown, all, picks } = buildCategories(cards);
+  const { shown, all } = buildCategories(cards);
   const box = document.getElementById('cats');
   const candidates = all.reduce((s, c) => s + c.total, 0);
   document.getElementById('lede').textContent =
-    `쿠팡 상품 ${cards.length.toLocaleString('ko-KR')}개 가격을 매일 기록 · 카테고리마다 가장 많이 내린 1개를 뽑고, 그중 평소보다 유난히 크게 내린 ${CONFIG.PICKS}개 · 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.`;
-  document.getElementById('catMeta').textContent =
-    `내렸거나 기록 최저 ${candidates}개 (${all.length}개 카테고리) 중 할인이 센 ${shown.length}곳`;
-  document.getElementById('picks').innerHTML = picks.length
-    ? `<div class="prow">${picks.map(pickHtml).join('')}</div>`
-    : `<p class="empty">오늘은 평소보다 유난히 크게 내린 상품이 아직 없습니다.<br>하루 4번 다시 고릅니다. 아래 카테고리별 하락 상품을 확인해 보세요.</p>`;
+    `오늘 가격 확인 ${cards.length.toLocaleString('ko-KR')}개 · 내렸거나 기록 최저 ${candidates}개 (${all.length}개 카테고리) 중 할인이 가장 센 ${shown.length}곳 · 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.`;
   if (!shown.length) {
     box.innerHTML = `<p class="empty">오늘은 아직 가격이 내린 상품이 없습니다.<br>하루 4번 갱신되며 기록이 쌓이는 대로 채워집니다.</p>`;
     return;
@@ -482,7 +362,6 @@ function render(cards) {
       <div class="row">${s.top.map(cardHtml).join('')}</div>
     </section>`).join('');
   track('top_categories', { cats: shown.map(s => s.name).join(',') });
-  if (picks.length) track('three_picks', { picks: picks.map(e => e.c.id).join(','), cats: picks.map(e => e.pick.cat).join(',') });
 }
 
 /* ---------- 상세 열기/닫기 + 클릭 기록 ---------- */
