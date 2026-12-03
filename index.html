@@ -195,7 +195,7 @@ function comparableView(c, o) {
 // 지금 가격이 이전 가격의 정확히 1/2·1/3·1/4·2/3 근처면 묶음 개수가 바뀐 경우가 많음 (예: 25,400 → 12,710)
 function looksLikePackChange(e) {
   const r = e.o.base_price / e.d.ref;
-  return [1 / 2, 1 / 3, 1 / 4, 2 / 3].some(k => Math.abs(r - k) <= 0.02);
+  return [1 / 2, 1 / 3, 1 / 4, 2 / 3].some(k => Math.abs(r - k) <= 0.04);
 }
 /* ---------- 후보 판정 + 할인율 ----------
    후보 = 오늘 이전 기록보다 내렸거나(drop) 지금 가격이 기록 중 최저(low)
