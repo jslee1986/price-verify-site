@@ -25,7 +25,9 @@
   .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:12px 0 8px}
   h1{font-size:21px;line-height:1.25;margin:0;letter-spacing:-.02em}
   .lede{color:var(--sub);margin:0;font-size:12.5px}
-  #cats{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+  #cats{display:grid;grid-template-columns:1fr 1fr;gap:14px 34px;position:relative}
+  /* PC: 왼쪽·오른쪽 카테고리 사이 세로 분리선 */
+  #cats::before{content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;margin-left:-1px;background:repeating-linear-gradient(to bottom,#b9b2a3 0 8px,transparent 8px 14px)}
   #cats > .empty{grid-column:1/-1}
   /* 카테고리마다 색 있는 판으로 구분 (이웃한 판끼리 색이 다르게) */
   .cat{margin:0;min-width:0;padding:10px 10px 12px;border-radius:14px;background:#ebe6dc;border:1px solid #d9d2c3}
@@ -35,7 +37,7 @@
   .cat-head .no{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font:800 12px var(--mono)}
   .cat-head .meta{font-size:11.5px;color:var(--sub)}
   .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-  @media (max-width:1100px){ #cats{grid-template-columns:1fr} .cat:nth-child(n){background:#ebe6dc;border-color:#d9d2c3} .cat:nth-child(even){background:#e2e8ef;border-color:#cdd6e1} }
+  @media (max-width:1100px){ #cats{grid-template-columns:1fr} #cats::before{display:none} .cat:nth-child(n){background:#ebe6dc;border-color:#d9d2c3} .cat:nth-child(even){background:#e2e8ef;border-color:#cdd6e1} }
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:3px;min-width:0;position:relative}
   .card.feat{border:2px solid var(--accent)}
   .rib{position:absolute;top:-7px;right:8px;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:var(--accent);color:#fff;z-index:1}
