@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PRICE VERIFY · 카테고리별 하락 TOP3 · 쿠팡 가격 하락 기록</title>
+<title>PRICE VERIFY · 카테고리별 하락 TOP6 · 쿠팡 가격 하락 기록</title>
 <meta name="description" content="쿠팡 상품 가격을 매일 직접 기록해, 오늘 할인이 가장 센 카테고리 3곳의 가격 하락 상품을 보여줍니다." />
 <style>
   :root{
@@ -25,11 +25,17 @@
   .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:12px 0 8px}
   h1{font-size:21px;line-height:1.25;margin:0;letter-spacing:-.02em}
   .lede{color:var(--sub);margin:0;font-size:12.5px}
-  .cat{margin:0 0 10px}
-  .cat-head{display:flex;align-items:baseline;gap:10px;margin:0 0 6px}
-  .cat-head h2{font-size:15.5px;margin:0}
-  .cat-head .meta{font-size:11.5px;color:var(--mute)}
-  .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  #cats{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+  #cats > .empty{grid-column:1/-1}
+  /* 카테고리마다 색 있는 판으로 구분 (이웃한 판끼리 색이 다르게) */
+  .cat{margin:0;min-width:0;padding:10px 10px 12px;border-radius:14px;background:#ebe6dc;border:1px solid #d9d2c3}
+  .cat:nth-child(4n+2),.cat:nth-child(4n+3){background:#e2e8ef;border-color:#cdd6e1}
+  .cat-head{display:flex;align-items:center;gap:8px;margin:0 2px 8px;padding-bottom:7px;border-bottom:1px solid rgba(0,0,0,.08)}
+  .cat-head h2{font-size:15.5px;margin:0;display:flex;align-items:center;gap:7px}
+  .cat-head .no{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font:800 12px var(--mono)}
+  .cat-head .meta{font-size:11.5px;color:var(--sub)}
+  .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  @media (max-width:1100px){ #cats{grid-template-columns:1fr} .cat:nth-child(n){background:#ebe6dc;border-color:#d9d2c3} .cat:nth-child(even){background:#e2e8ef;border-color:#cdd6e1} }
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:3px;min-width:0;position:relative}
   .card.feat{border:2px solid var(--accent)}
   .rib{position:absolute;top:-7px;right:8px;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:var(--accent);color:#fff;z-index:1}
@@ -73,7 +79,7 @@
   footer{color:var(--mute);font-size:11.5px;padding:18px 0 32px;line-height:1.7}
   footer b{color:var(--sub)}
   @media (max-width:760px){
-    .row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;padding-bottom:4px}
+    .row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;padding:10px 0 4px;margin-top:-8px}
     .card{flex:0 0 170px;scroll-snap-align:start}
     h1{font-size:18px}
   }
@@ -91,7 +97,7 @@
 
 <main class="wrap">
   <div class="head">
-    <h1>카테고리별 하락 TOP3</h1>
+    <h1>카테고리별 하락 TOP6</h1>
     <p class="lede" id="lede">오늘 할인이 가장 센 카테고리 3곳 · 매일 4번 갱신 · 할인율은 판매처가 적은 정가가 아니라 직접 기록한 가격으로 계산합니다.</p>
   </div>
   <div id="cats"><p class="empty">가격 기록을 불러오는 중…</p></div>
@@ -110,7 +116,7 @@ const CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1',
   GA_ID: 'G-94YKD1HWTY',
   LIMIT: 3000,
-  CATS: 3,          // 화면에 올릴 카테고리 수
+  CATS: 6,          // 화면에 올릴 카테고리 수 (PC 한 줄에 2곳 × 3줄)
   PER_CAT: 3,       // 카테고리당 상품 수
   MIN_FULL: 3,      // 후보가 이보다 적으면 카테고리 점수를 낮춤
   MALL: '쿠팡',
@@ -356,7 +362,7 @@ function render(cards) {
     return;
   }
   box.innerHTML = shown.map((s, i) => `<section class="cat">
-      <div class="cat-head"><h2>${i + 1}. ${esc(s.name)}</h2>
+      <div class="cat-head"><h2><span class="no">${i + 1}</span>${esc(s.name)}</h2>
         <span class="meta">후보 ${s.total}개 · 상위 평균 -${Math.round(s.avg)}%</span></div>
       <div class="row">${s.top.map(cardHtml).join('')}</div>
     </section>`).join('');
