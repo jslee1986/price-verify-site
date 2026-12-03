@@ -29,9 +29,7 @@
   .cat-head{display:flex;align-items:baseline;gap:10px;margin:0 0 6px}
   .cat-head h2{font-size:15.5px;margin:0}
   .cat-head .meta{font-size:11.5px;color:var(--mute)}
-  #cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-  #cats > .empty{grid-column:1/-1}
-  .row{display:grid;grid-template-columns:1fr;gap:8px}
+  .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:3px;min-width:0;position:relative}
   .card.feat{border:2px solid var(--accent)}
   .rib{position:absolute;top:-7px;right:8px;font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:5px;background:var(--accent);color:#fff;z-index:1}
@@ -74,7 +72,6 @@
   .optnote{font-size:11.5px;color:var(--warn);background:var(--warn-soft);border-radius:7px;padding:5px 8px}
   footer{color:var(--mute);font-size:11.5px;padding:18px 0 32px;line-height:1.7}
   footer b{color:var(--sub)}
-  @media (max-width:1100px){ #cats{grid-template-columns:1fr} .row{grid-template-columns:repeat(3,minmax(0,1fr))} }
   @media (max-width:760px){
     .row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;padding-bottom:4px}
     .card{flex:0 0 170px;scroll-snap-align:start}
