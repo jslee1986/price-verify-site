@@ -246,7 +246,7 @@ function judgeCandidate(c, cur) {
 
 function verdictOf(c, cur) {
   if ((c.days_observed || 0) < 7 || !c.window_avg) {
-    return { cls: 'v-wait', text: `가격 기록 수집 중 (${c.days_observed || 0}일째) · 7일부터 판정` };
+    return { cls: 'v-wait', text: '가격 기록을 모으는 중이라 아직 비싼지 싼지 판정하지 않습니다' };
   }
   if (cur <= c.window_min) return { cls: 'v-low', text: '지금 쌈 · 기록된 가격 중 최저' };
   const r = (cur - c.window_avg) / c.window_avg;
@@ -270,7 +270,7 @@ function mini(c) {
 /* ---------- 상세: 큰 그래프 + 위치 막대 + 판정 표 ---------- */
 function chart(c) {
   const pts = (Array.isArray(c.spark) ? c.spark : []).filter(p => p && p.p > 0);
-  if (pts.length < 2) return `<div class="chart"><div class="pending">가격 기록 쌓는 중 · ${pts.length}일차</div></div>`;
+  if (pts.length < 2) return `<div class="chart"><div class="pending">가격 기록을 모으는 중입니다</div></div>`;
   const W = 300, H = 120, P = 7;
   const prices = pts.map(p => p.p).concat(c.window_avg ? [c.window_avg] : []);
   const lo = Math.min(...prices), hi = Math.max(...prices), range = Math.max(1, hi - lo);
@@ -288,7 +288,7 @@ function chart(c) {
       <polyline fill="none" stroke="#2a5bd7" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${line}"/>
       <line x1="${X(last.d).toFixed(1)}" y1="${Y(last.p).toFixed(1)}" x2="${X(last.d).toFixed(1)}" y2="${Y(last.p).toFixed(1)}" stroke="#2a5bd7" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
     </svg>
-    <div class="meta"><span>${md(pts[0].d)}</span><span>${pts.length}일 기록</span><span>${md(last.d)}</span></div>
+    <div class="meta"><span>${md(pts[0].d)}</span><span>${md(last.d)}</span></div>
   </div>`;
 }
 
@@ -315,7 +315,7 @@ function detailHtml(e) {
       <tr><th>최근 30일 평균</th><td>${enough ? won(c.window_avg) : '-'}</td></tr>
       <tr><th>최근 30일 최저</th><td>${enough ? won(c.window_min) : '-'}</td></tr>
       <tr><th>최근 30일 최고</th><td>${enough ? won(c.window_max) : '-'}</td></tr>
-      <tr><th>기록 시작</th><td>${c.observed_since ? md(c.observed_since) + ` (${c.days_observed}일 기록)` : '-'}</td></tr>
+      <tr><th>기록 시작</th><td>${c.observed_since ? md(c.observed_since) : '-'}</td></tr>
     </table>
     <div class="verdict ${v.cls}">${v.text}</div>
     <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
@@ -338,7 +338,7 @@ function cardHtml(e, showCat) {
       <h3 class="title">${esc(c.title)}</h3>
       <div class="nums"><span class="pct">-${d.pct}%</span><span class="now">${won(o.base_price)}</span></div>
       <p class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s>${esc(d.basis)}</p>
-      ${days >= 2 ? `<button class="trend" data-detail="${esc(c.id)}">${mini(c)}<span>${days}일 기록</span></button>` : ''}
+      ${days >= 2 ? `<button class="trend" data-detail="${esc(c.id)}" aria-label="가격 기록 그래프 크게 보기">${mini(c)}</button>` : ''}
       <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
          data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="card">${esc(o.mall)}에서 보기</a>
     </div>
