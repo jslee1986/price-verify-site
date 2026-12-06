@@ -137,6 +137,20 @@ def md(d: str) -> str:
     return d[5:].replace("-", "/")
 
 
+def is_seesaw(spark: list) -> bool:
+    """같은 두 가격대를 크게(15%+) 오르내리기만 하는 상품 → 진짜 할인으로 보지 않음."""
+    last, flips = 0, 0
+    for a, b in zip(spark, spark[1:]):
+        r = (b["p"] - a["p"]) / a["p"]
+        if abs(r) < 0.15:
+            continue
+        sgn = 1 if r > 0 else -1
+        if last and sgn != last:
+            flips += 1
+        last = sgn
+    return flips >= 2
+
+
 def judge(c: dict, cur: int) -> dict | None:
     today = kst_today()
     prev = [p for p in c.get("spark") or [] if p["d"] < today and p["p"] > 0]
@@ -158,6 +172,8 @@ def judge(c: dict, cur: int) -> dict | None:
     if pct < 1 or pct > MAX_PCT or max_prev > min_prev * MAX_SWING:
         return None
     if any(abs(cur / ref - k) <= 0.04 for k in (1 / 2, 1 / 3, 1 / 4, 2 / 3)):
+        return None
+    if is_seesaw(c.get("spark") or []):
         return None
     return {"pct": pct, "amount": ref - cur, "ref": ref, "basis": basis}
 

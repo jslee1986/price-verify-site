@@ -225,6 +225,18 @@ function looksLikePackChange(e) {
 /* ---------- 후보 판정 + 할인율 ----------
    후보 = 오늘 이전 기록보다 내렸거나(drop) 지금 가격이 기록 중 최저(low)
    할인율 기준: 7일+ 기록 → 30일 평균 대비 / 아니면 직전 기록 대비 / 내리진 않았지만 최저 → 기록 최고가 대비 */
+function isSeesaw(spark) {
+  const ps = (spark || []).map(p => p.p);
+  let last = 0, flips = 0;
+  for (let i = 1; i < ps.length; i++) {
+    const r = (ps[i] - ps[i - 1]) / ps[i - 1];
+    if (Math.abs(r) < 0.15) continue;
+    const sgn = Math.sign(r);
+    if (last && sgn !== last) flips++;
+    last = sgn;
+  }
+  return flips >= 2;
+}
 function judgeCandidate(c, cur) {
   const today = kstToday();
   const prev = (Array.isArray(c.spark) ? c.spark : []).filter(p => p && p.d < today && p.p > 0);
@@ -243,6 +255,8 @@ function judgeCandidate(c, cur) {
   // 하루 사이 절반 이하로 떨어지거나, 기록 안에서 가격이 2배 넘게 오르내린 상품은
   // 옵션·용량이 바뀐 경우가 많아 할인으로 보지 않음 (가짜 할인 방지)
   if (pct > CONFIG.MAX_PCT || maxPrev > minPrev * CONFIG.MAX_SWING) return null;
+  // 같은 두 가격대를 크게(15%+) 오르내리기만 하는 상품 (예: 9,020 → 5,000 → 9,020 → 5,000)은 진짜 할인이 아님
+  if (isSeesaw(c.spark)) return null;
   return { pct, amount: ref - cur, ref, basis, low, drop };
 }
 
