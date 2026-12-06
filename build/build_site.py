@@ -105,8 +105,10 @@ def kst_today() -> str:
 
 
 def same_item(p: dict, v, q) -> bool:
-    if v and p.get("v") and str(p["v"]) != str(v):
-        return False
+    # 지금 옵션 번호를 알면 같은 번호로 기록된 날끼리만 비교 (번호 없는 옛 기록은 묶음 수량을 몰라서 뺌)
+    # 같은 옵션 = 같은 묶음 수량이라, 가격 변화율이 곧 낱개 가격 변화율
+    if v:
+        return str(p.get("v") or "") == str(v)
     if q and q > 0 and (p.get("q") or 0) > 0 and abs(p["q"] - q) > q * 0.01:
         return False
     return True
