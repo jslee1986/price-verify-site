@@ -201,7 +201,9 @@ function isRecordLow(c, cur) {
    기록마다 옵션 번호(v = 쿠팡 vendorItemId)와 상품명에서 읽은 총 용량·개수(q)를 남긴다.
    지금 파는 옵션과 다른 날의 기록은 '다른 물건'이므로 할인율·그래프·평균에서 뺀다. (옛 기록처럼 값이 없으면 비교 가능으로 봄) */
 function sameItem(p, opt) {
-  if (opt.v && p.v && String(p.v) !== String(opt.v)) return false;
+  // 지금 옵션 번호를 알면 같은 번호로 기록된 날끼리만 비교 (번호 없는 옛 기록은 1개짜리인지 묶음인지 몰라서 뺌)
+  // 같은 옵션 = 같은 묶음 수량이라, 가격 변화율이 곧 낱개 가격 변화율
+  if (opt.v) return String(p.v || '') === String(opt.v);
   if (opt.q > 0 && p.q > 0 && Math.abs(p.q - opt.q) > opt.q * 0.01) return false;
   return true;
 }
