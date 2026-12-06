@@ -1,0 +1,65 @@
+name: 사이트 빌드·배포
+
+# 가격 수집(비공개 저장소, 한국시각 07:10/12:10/18:10/23:10, 1~3시간 늦을 때 많음)이 끝난 뒤
+# 상품·카테고리 페이지를 새로 만들어 올린다. 공개 저장소라 GitHub Actions 사용량은 무료.
+on:
+  schedule:
+    - cron: "40 0 * * *"    # 한국시각 09:40
+    - cron: "40 5 * * *"    # 14:40
+    - cron: "40 11 * * *"   # 20:40
+    - cron: "40 17 * * *"   # 02:40
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: 상품·카테고리 페이지 만들기
+        env:
+          # index.html에 이미 공개된 읽기 전용 키 (비밀 아님)
+          SUPABASE_URL: https://xccmyduakzegsgmtpxxv.supabase.co
+          SUPABASE_KEY: sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1
+          # 도메인을 연결하면 저장소 Settings → Variables 에 SITE_URL 만 바꾸면 됨
+          SITE_URL: ${{ vars.SITE_URL || 'https://jslee1986.github.io/price-verify-site' }}
+        run: python build/build_site.py
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  # 공개 저장소의 예약 실행은 60일 동안 저장소 활동이 없으면 꺼질 수 있어, 예약 실행 때마다 다시 켜 둔다
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/build.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,63 @@
+/* 상품·카테고리 페이지 공통 (대문 index.html과 같은 색: 내림 = 파랑) */
+:root{
+  --paper:#f2f4f7; --card:#fff; --ink:#1b2433; --sub:#4b5565; --mute:#7b8494; --line:#e2e6ec;
+  --down:#2a5bd7; --down-soft:#e9effc; --photo:#f7f8fa; --warn:#8a5a00; --warn-soft:#fff5da;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 "Pretendard Variable",Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--down);outline-offset:2px}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px}
+header{background:var(--card);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;justify-content:space-between;height:48px}
+.logo{font-weight:800;text-decoration:none;letter-spacing:-.02em}
+.logo b{color:var(--down)}
+.home{font-size:13.5px;color:var(--sub)}
+.disclose{font-size:12px;color:var(--mute);padding:0 16px 8px}
+main{padding-top:14px;padding-bottom:20px}
+.crumb{font-size:13px;color:var(--mute);margin:0 0 10px}
+h1{font-size:clamp(20px,3vw,26px);line-height:1.3;letter-spacing:-.03em;margin:0 0 8px}
+h2{font-size:17px;margin:26px 0 10px;letter-spacing:-.02em}
+.lead{color:var(--sub);margin:0 0 14px}
+.product{display:grid;grid-template-columns:300px minmax(0,1fr);gap:20px;background:var(--card);border-radius:16px;padding:16px}
+.pic{background:var(--photo);border-radius:12px;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.hero{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+.info{display:flex;flex-direction:column;gap:8px;min-width:0}
+.now-line{margin:0}
+.now-line .label{font-size:13px;color:var(--mute);display:block}
+.now{font-size:28px;font-weight:800;letter-spacing:-.03em}
+.drop{margin:0;font-size:14px;color:var(--sub)}
+.pct{color:var(--down);font-weight:800}
+.drop .pct{font-size:20px;margin-right:4px}
+.verdict{font-size:14px;font-weight:700;border-radius:10px;padding:9px 12px}
+.v-low,.v-cheap{background:var(--down-soft);color:var(--down)}
+.v-mid{background:#eef0f3;color:var(--sub)}
+.v-high{background:var(--warn-soft);color:var(--warn)}
+.v-wait{background:#f3f4f6;color:var(--mute);font-weight:600}
+.btn{display:block;text-align:center;text-decoration:none;background:var(--ink);color:#fff;font-weight:700;padding:12px;border-radius:10px;margin-top:4px}
+.btn:hover{background:#000}
+.small{font-size:12.5px;color:var(--mute);margin:0}
+.optnote{font-size:13px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:7px 10px}
+.chart{background:var(--card);border-radius:14px;padding:12px 14px}
+.chart svg{display:block;width:100%;height:auto;max-height:200px}
+.chart .meta{display:flex;justify-content:space-between;font-size:12.5px;color:var(--mute)}
+.pending{color:var(--mute);text-align:center;margin:20px 0}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden;font-size:14px;margin-top:10px}
+th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right}
+th{color:var(--sub);font-weight:500;text-align:left}
+.hist{max-width:420px}
+.minis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.minis.grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+.mini{display:flex;flex-direction:column;gap:4px;background:var(--card);border-radius:12px;padding:10px;text-decoration:none;min-width:0}
+.mini img{width:100%;aspect-ratio:1/1;object-fit:contain;background:var(--photo);border-radius:8px;mix-blend-mode:multiply}
+.mini .t{font-size:13px;line-height:1.38;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.76em}
+.mini .nums{display:flex;gap:6px;align-items:baseline}
+.mini .pct{font-size:17px}
+.mini .now{font-size:15px}
+footer{color:var(--mute);font-size:12.5px;padding:20px 16px 40px}
+@media (max-width:900px){ .minis,.minis.grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:760px){
+  .product{grid-template-columns:1fr}
+  .pic{max-width:320px;margin:0 auto;width:100%}
+  .minis,.minis.grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
