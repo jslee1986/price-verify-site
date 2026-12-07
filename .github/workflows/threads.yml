@@ -1,0 +1,44 @@
+name: 쓰레드 자동 게시
+
+# 매일 아침 쓰레드(elena.finds)에 '지금 제일 많이 내린 쿠팡템'을 올린다.
+# 업리카 API 키는 저장소 Settings → Secrets → Actions 의 UPLIKA_KEY 에만 둔다.
+# PR에서는 올리지 않고 글만 만들어 본다(DRY_RUN).
+on:
+  schedule:
+    - cron: "30 23 * * *"   # 한국시각 08:30 (예약 실행은 몇십 분 늦을 수 있음)
+  pull_request:
+    paths:
+      - "build/threads_post.py"
+      - ".github/workflows/threads.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "글만 만들어 보고 올리지 않기"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: threads-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: 글 만들고 올리기
+        env:
+          SUPABASE_URL: https://xccmyduakzegsgmtpxxv.supabase.co
+          SUPABASE_KEY: sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1
+          SITE_URL: ${{ vars.SITE_URL || 'https://pricedrop.kr' }}
+          UPLIKA_KEY: ${{ secrets.UPLIKA_KEY }}
+          UPLIKA_ACCOUNT: ${{ vars.UPLIKA_THREADS_ACCOUNT || 'conn_8cf65e561ea4445e' }}
+          DRY_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && '1' || '0' }}
+        run: python build/threads_post.py
