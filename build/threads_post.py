@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.parse
 import sys
 import urllib.request
 from datetime import datetime
@@ -120,6 +121,24 @@ def publish(key: str, account: str, parts: list[str], idem: str) -> dict:
         return json.loads(r.read().decode("utf-8"))
 
 
+MARKER = "지금 제일 많이 내린 거"
+
+
+def posted_today(key: str, account: str, now: datetime) -> str | None:
+    """오늘(한국 날짜) 이 계정에 이미 올린 하락 글이 있으면 그 링크를 돌려준다. 예비 실행이 두 번 올리지 않게."""
+    since = urllib.parse.quote(f"{now:%Y-%m-%d}T00:00:00+09:00")
+    req = urllib.request.Request(f"https://api.uplika.com/v1/posts?since={since}&limit=50",
+                                 headers={"authorization": f"Bearer {key}"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.loads(r.read().decode("utf-8")).get("data") or []
+    for p in data:
+        if MARKER not in (p.get("content") or "") or p.get("status") in ("failed", "cancelled"):
+            continue
+        if any(t.get("connectionId") == account for t in p.get("targets") or []):
+            return p.get("permalink") or p.get("id")
+    return None
+
+
 def main() -> int:
     site = (os.environ.get("SITE_URL") or "https://pricedrop.kr").rstrip("/")
     cards = bs.fetch_cards(os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_KEY"])
@@ -139,6 +158,14 @@ def main() -> int:
     if not key or not account:
         print("UPLIKA_KEY 또는 UPLIKA_ACCOUNT가 없어 올리지 않았습니다.")
         return 1
+    try:
+        done = posted_today(key, account, now)
+    except Exception as e:  # 확인이 안 되면 같은 날 두 번 올리지 않도록 Idempotency-Key에 맡긴다
+        print("오늘 게시 여부 확인 실패:", type(e).__name__, str(e)[:120])
+        done = None
+    if done:
+        print("오늘은 이미 올렸습니다:", done)
+        return 0
     res = publish(key, account, parts, f"pricedrop-threads-{now:%Y-%m-%d}")
     print("결과:", res.get("status"), res.get("permalink"))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
