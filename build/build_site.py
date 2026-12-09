@@ -270,12 +270,75 @@ def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
             f'<span class="nums">{pct}<span class="now">{won(o.get("base_price"))}</span></span></a>')
 
 
+def json_ld(c: dict, o: dict, cat: str, canonical: str, site: str, stale: bool) -> str:
+    """구글이 읽는 상품 정보(Product/Offer)와 경로(BreadcrumbList). 평점·리뷰처럼 없는 값은 넣지 않는다."""
+    prod = {"@context": "https://schema.org", "@type": "Product", "name": c["title"],
+            "category": cat, "url": canonical}
+    if c.get("image_url") and safe_url(c["image_url"]) != "#":
+        prod["image"] = [c["image_url"]]
+    cur = o.get("base_price")
+    if cur and not stale and safe_url(o.get("aff_url")) != "#":
+        prod["offers"] = {"@type": "Offer", "price": str(round(cur)), "priceCurrency": "KRW",
+                          "availability": "https://schema.org/OutOfStock" if o.get("in_stock") is False
+                          else "https://schema.org/InStock",
+                          "url": o["aff_url"], "seller": {"@type": "Organization", "name": "쿠팡"}}
+    crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "오늘 가격 내린 상품", "item": f"{site}/"},
+        {"@type": "ListItem", "position": 2, "name": cat, "item": f"{site}/c/{cat_slug(cat)}.html"},
+        {"@type": "ListItem", "position": 3, "name": c["title"], "item": canonical}]}
+    out = ""
+    for obj in (prod, crumbs):
+        txt = json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+        out += f'<script type="application/ld+json">{txt}</script>\n'
+    return out
+
+
+def low_day(c: dict) -> str | None:
+    lo = c.get("window_min")
+    days = [p["d"] for p in c.get("spark") or [] if p.get("p") == lo and p.get("d")]
+    return days[-1] if days else None
+
+
+def faq_html(c: dict, cur, stale: bool) -> str:
+    """사람이 자주 묻는 질문을 기록 숫자로만 답한다. 기록에 없는 말(최저가 보장 등)은 하지 않는다."""
+    enough = (c.get("days_observed") or 0) >= 7 and c.get("window_avg")
+    qa = []
+    if stale:
+        qa.append(("지금 사도 될까요?", "이 상품은 최근 쿠팡 인기 목록에서 빠져 지금 가격을 확인하지 못했습니다. "
+                   "아래 기록은 참고만 하시고 지금 가격은 쿠팡에서 확인해 주세요."))
+    elif not enough:
+        qa.append(("지금 사도 될까요?", f"아직 기록이 {c.get('days_observed') or 0}일치라 싼지 비싼지 판정하지 않습니다. "
+                   "7일 이상 쌓이면 최근 평균과 비교해 알려 드립니다."))
+    else:
+        avg, lo = c["window_avg"], c.get("window_min")
+        diff = round((cur - avg) / avg * 100)
+        if lo and cur <= lo:
+            a = f"지금 가격 {won(cur)}은 최근 30일 기록 중 가장 낮습니다. 최근 평균 {won(avg)}보다 {won(avg - cur)} 쌉니다."
+        elif diff <= -5:
+            a = f"지금 가격 {won(cur)}은 최근 30일 평균 {won(avg)}보다 {abs(diff)}% 낮습니다."
+        elif diff >= 5:
+            a = f"지금 가격 {won(cur)}은 최근 30일 평균 {won(avg)}보다 {diff}% 높습니다. 급하지 않다면 기다려 보는 것도 방법입니다."
+        else:
+            a = f"지금 가격 {won(cur)}은 최근 30일 평균 {won(avg)}과 비슷한 보통 수준입니다."
+        qa.append(("지금 사도 될까요?", a))
+        ld = low_day(c)
+        qa.append(("최근 가장 쌌던 가격은 얼마인가요?",
+                   f"최근 30일 기록 중 가장 낮았던 가격은 {won(lo)}{f'({md(ld)})' if ld else ''}, "
+                   f"가장 높았던 가격은 {won(c.get('window_max'))}입니다."))
+    qa.append(("가격은 어떻게 기록하나요?", "쿠팡 파트너스 공식 상품 정보로 하루 4번 가격을 확인하고, 하루 중 가장 낮은 가격을 그날 기록으로 남깁니다. "
+               "옵션·묶음 수량이 다른 날의 기록은 같은 물건이 아니라서 비교에서 뺍니다."))
+    qa.append(("다른 쇼핑몰보다 싼가요?", "이 사이트는 쿠팡 가격만 기록합니다. 다른 쇼핑몰 가격은 비교하지 않으므로 "
+               "가장 싼 곳이라고 말씀드릴 수는 없습니다."))
+    items = "".join(f"<dt>{e(q)}</dt><dd>{e(a)}</dd>" for q, a in qa)
+    return f'<section class="faq"><h2>자주 묻는 질문</h2><dl>{items}</dl></section>'
+
+
 def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, updated: str, stale: bool) -> str:
     pid = page_id(c["id"])
     cur = o.get("base_price")
     cat = cat_name(c)
     canonical = f"{site}/p/{pid}.html"
-    title = f"{c['title']} 가격 기록·최저가 추이 | PRICE VERIFY"
+    title = f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY"
     stats = ""
     if (c.get("days_observed") or 0) >= 2 and c.get("window_min"):
         stats = f" 최근 기록 최저 {won(c['window_min'])}, 평균 {won(c.get('window_avg'))}, 최고 {won(c.get('window_max'))}."
@@ -309,6 +372,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
   {opt_note}
   {chart_svg(c)}
   <table class="stats">
+    <tr><th>{'마지막 확인 가격' if stale else '오늘 가격'}</th><td>{won(cur)}</td></tr>
     <tr><th>최근 30일 최저</th><td>{won(c.get('window_min')) if enough else '-'}</td></tr>
     <tr><th>최근 30일 평균</th><td>{won(c.get('window_avg')) if enough else '-'}</td></tr>
     <tr><th>최근 30일 최고</th><td>{won(c.get('window_max')) if enough else '-'}</td></tr>
@@ -320,9 +384,10 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
   <table class="hist">{rows}</table>
   <p class="small">하루에 여러 번 확인한 날은 그날 가장 낮은 가격을 적었습니다. 판매처가 적은 정가가 아니라 직접 기록한 가격입니다.</p>
 </section>
+{faq_html(c, cur, stale)}
 {f'<section><h2>{e(cat)}에서 가격 내린 다른 상품</h2><div class="minis">{rel}</div></section>' if rel else ''}
 """
-    return head(title, desc, canonical, "../") + body + foot("../", updated)
+    return head(title, desc, canonical, "../", json_ld(c, o, cat, canonical, site, stale)) + body + foot("../", updated)
 
 
 def category_page(cat: str, items: list, site: str, updated: str, has_drops: bool = True) -> str:
