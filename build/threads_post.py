@@ -154,6 +154,9 @@ def main() -> int:
     if os.environ.get("DRY_RUN") == "1":
         print("DRY_RUN: 올리지 않았습니다.")
         return 0
+    if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_run") and not 8 <= now.hour < 22:
+        print(f"지금은 {now:%H:%M}(한국시각)이라 올리지 않습니다. 08~22시에만 자동으로 올립니다.")
+        return 0
     key, account = os.environ.get("UPLIKA_KEY"), os.environ.get("UPLIKA_ACCOUNT")
     if not key or not account:
         print("UPLIKA_KEY 또는 UPLIKA_ACCOUNT가 없어 올리지 않았습니다.")
