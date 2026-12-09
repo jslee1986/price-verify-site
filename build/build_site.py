@@ -257,7 +257,7 @@ document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-
 
 def foot(prefix: str, updated: str) -> str:
     return f"""</main>
-<footer class="wrap">가격은 {e(updated)} 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. <a href="{prefix}privacy.html">개인정보 처리방침</a></footer>
+<footer class="wrap">가격은 {e(updated)} 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. <a href="{prefix}about.html">사이트 소개</a> · <a href="{prefix}privacy.html">개인정보 처리방침</a></footer>
 </body>
 </html>
 """
@@ -406,6 +406,30 @@ def category_page(cat: str, items: list, site: str, updated: str, has_drops: boo
     return head(title, desc, canonical, "../") + body + foot("../", updated)
 
 
+ABOUT = """<h1>PRICE VERIFY 소개</h1>
+<p>쿠팡 상품 페이지의 할인율은 판매처가 적은 정가를 기준으로 계산돼서, 실제로 어제보다 싸진 건지 알기 어렵습니다. PRICE VERIFY는 쿠팡 인기 상품의 가격을 매일 직접 기록해서, 지금 가격이 평소보다 싼지 비싼지 기록으로 보여 주는 사이트입니다.</p>
+<h2>무엇을 기록하나요</h2>
+<ul>
+<li>쿠팡 카테고리별 인기 상품 1,500여 개의 가격을 쿠팡 파트너스 공식 상품 정보로 하루 4번 확인합니다.</li>
+<li>하루에 여러 번 확인한 날은 그날 가장 낮은 가격을 그날의 기록으로 남깁니다.</li>
+<li>같은 상품이라도 옵션이나 묶음 수량이 다른 날의 기록은 같은 물건이 아니므로 비교에서 뺍니다.</li>
+</ul>
+<h2>'가격이 내렸다'는 어떻게 판단하나요</h2>
+<ul>
+<li>기록이 7일 이상 쌓인 상품은 최근 30일 평균 가격과 지금 가격을 비교합니다.</li>
+<li>기록이 짧은 상품은 직전 기록이나 기록 중 가장 높았던 가격과 비교합니다.</li>
+<li>하루 만에 절반 넘게 떨어진 경우처럼 기록 오류나 묶음 변경이 의심되는 경우, 가격이 크게 오르내리기만 하는 경우는 '내림'으로 보여 주지 않습니다.</li>
+</ul>
+<h2>알아 두실 점</h2>
+<ul>
+<li>이 사이트는 쿠팡 가격만 기록합니다. 다른 쇼핑몰 가격은 비교하지 않으므로, 여기 나온 가격이 가장 싼 가격이라는 뜻은 아닙니다.</li>
+<li>쿠폰, 카드 할인, 배송비, 회원 전용 가격은 반영하지 않습니다. 가격은 계속 바뀌니 결제 전에 쿠팡 화면에서 꼭 확인해 주세요.</li>
+</ul>
+<h2>운영과 수익</h2>
+<p>개인이 운영하는 사이트입니다. '쿠팡에서 보기' 버튼은 쿠팡 파트너스 링크로, 이 링크를 통해 구매가 이루어지면 운영자가 쿠팡으로부터 일정액의 수수료를 받습니다. 구매하시는 분이 내는 가격은 달라지지 않습니다. 수수료 때문에 특정 상품을 더 좋게 보여 주지는 않으며, 상품 순서와 판정은 위의 기록 기준으로만 정해집니다.</p>
+"""
+
+
 PRIVACY = """<h1>개인정보 처리방침</h1>
 <p>PRICE VERIFY는 회원가입이나 개인정보 입력을 받지 않습니다.</p>
 <h2>방문 통계</h2>
@@ -482,6 +506,10 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path) -> dict:
         (out / "c" / f"{cat_slug(cat)}.html").write_text(
             category_page(cat, items, site, updated, has_drops=bool(by_cat.get(cat))), encoding="utf-8")
         urls.append((f"{site}/c/{cat_slug(cat)}.html", today))
+    (out / "about.html").write_text(head("사이트 소개: 쿠팡 가격을 기록하는 방법 | PRICE VERIFY",
+                                         "PRICE VERIFY가 쿠팡 가격을 기록하고 가격 하락을 판단하는 방법, 알아 두실 점과 운영 방식을 설명합니다.",
+                                         f"{site}/about.html", "") + ABOUT + foot("", updated), encoding="utf-8")
+    urls.append((f"{site}/about.html", today))
     (out / "privacy.html").write_text(head("개인정보 처리방침 | PRICE VERIFY", "PRICE VERIFY 개인정보 처리방침",
                                            f"{site}/privacy.html", "") + PRIVACY + foot("", updated), encoding="utf-8")
 
