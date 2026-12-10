@@ -20,7 +20,7 @@ import re
 import urllib.parse
 import sys
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(__file__))
 import build_site as bs  # noqa: E402
@@ -68,7 +68,7 @@ def latest_day(cards: list[dict]) -> str:
     return max(days) if days else bs.kst_today()
 
 
-def pick(cards: list[dict], n: int = 3) -> list[tuple]:
+def pick(cards: list[dict], n: int = 3, exclude: frozenset = frozenset()) -> list[tuple]:
     # judge()는 '오늘 이전' 기록과 지금 가격을 비교한다. 아침에 그날 수집이 아직이면
     # 지금 가격 = 가장 최근 수집일 가격이므로, 그 날을 '오늘'로 보고 그 전 기록과 비교한다.
     day = latest_day(cards)
@@ -89,7 +89,7 @@ def pick(cards: list[dict], n: int = 3) -> list[tuple]:
     out, cats = [], set()
     for cv, o, d in found:  # 같은 카테고리만 몰리지 않게
         cat = bs.cat_name(cv)
-        if cat in cats:
+        if cat in cats or short_name(cv["title"]) in exclude:  # 최근 며칠 안에 올린 상품은 건너뜀
             continue
         cats.add(cat)
         out.append((cv, o, d))
@@ -122,28 +122,59 @@ def publish(key: str, account: str, parts: list[str], idem: str) -> dict:
 
 
 MARKER = "지금 제일 많이 내린 거"
+RECENT_DAYS = 3  # 이 기간 안에 올린 상품은 다시 올리지 않음
 
 
-def posted_today(key: str, account: str, now: datetime) -> str | None:
-    """오늘(한국 날짜) 이 계정에 이미 올린 하락 글이 있으면 그 링크를 돌려준다. 예비 실행이 두 번 올리지 않게."""
-    since = urllib.parse.quote(f"{now:%Y-%m-%d}T00:00:00+09:00")
-    req = urllib.request.Request(f"https://api.uplika.com/v1/posts?since={since}&limit=50",
+def fetch_posts(key: str, since: datetime) -> list[dict]:
+    q = urllib.parse.quote(since.strftime("%Y-%m-%dT%H:%M:%S+09:00"))
+    req = urllib.request.Request(f"https://api.uplika.com/v1/posts?since={q}&limit=100",
                                  headers={"authorization": f"Bearer {key}"})
     with urllib.request.urlopen(req, timeout=30) as r:
-        data = json.loads(r.read().decode("utf-8")).get("data") or []
-    for p in data:
-        if MARKER not in (p.get("content") or "") or p.get("status") in ("failed", "cancelled"):
-            continue
-        if any(t.get("connectionId") == account for t in p.get("targets") or []):
+        return json.loads(r.read().decode("utf-8")).get("data") or []
+
+
+def ours(posts: list[dict], account: str) -> list[dict]:
+    """이 계정에 올린 하락 글만 (실패·취소 제외)."""
+    return [p for p in posts if MARKER in (p.get("content") or "") and p.get("status") not in ("failed", "cancelled")
+            and any(t.get("connectionId") == account for t in p.get("targets") or [])]
+
+
+def posted_today(posts: list[dict], now: datetime) -> str | None:
+    """오늘(한국 날짜) 이미 올린 하락 글이 있으면 그 링크. 예비 실행이 두 번 올리지 않게."""
+    for p in posts:
+        created = datetime.fromisoformat((p.get("createdAt") or "").replace("Z", "+00:00")).astimezone(bs.KST)
+        if created.date() == now.date():
             return p.get("permalink") or p.get("id")
     return None
 
 
+def recent_names(posts: list[dict]) -> frozenset:
+    """최근 글에 올린 상품 이름(글 속 '· 이름 1,234원 (' 줄에서)."""
+    names = set()
+    for p in posts:
+        for line in (p.get("content") or "").splitlines():
+            m = re.match(r"^· (.+?) [\d,]+원 \(", line)
+            if m:
+                names.add(m.group(1))
+    return frozenset(names)
+
+
 def main() -> int:
     site = (os.environ.get("SITE_URL") or "https://pricedrop.kr").rstrip("/")
-    cards = bs.fetch_cards(os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_KEY"])
-    items = pick(cards)
     now = datetime.now(bs.KST)
+    key, account = os.environ.get("UPLIKA_KEY"), os.environ.get("UPLIKA_ACCOUNT")
+    posts = None
+    if key and account:
+        try:
+            posts = ours(fetch_posts(key, now - timedelta(days=RECENT_DAYS)), account)
+        except Exception as e:  # 확인이 안 되면 같은 날 두 번 올리지 않도록 Idempotency-Key에 맡긴다
+            print("최근 게시 확인 실패:", type(e).__name__, str(e)[:120])
+    exclude = recent_names(posts or [])
+    if exclude:
+        print(f"최근 {RECENT_DAYS}일 안에 올린 상품 {len(exclude)}개는 뺍니다:", ", ".join(sorted(exclude)))
+
+    cards = bs.fetch_cards(os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_KEY"])
+    items = pick(cards, exclude=exclude)
     print(f"상품 {len(cards)}개 중 올릴 하락 상품 {len(items)}개")
     if len(items) < 2:
         print("내린 상품이 2개 미만이라 오늘은 올리지 않습니다.")
@@ -157,15 +188,10 @@ def main() -> int:
     if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_run") and not 8 <= now.hour < 22:
         print(f"지금은 {now:%H:%M}(한국시각)이라 올리지 않습니다. 08~22시에만 자동으로 올립니다.")
         return 0
-    key, account = os.environ.get("UPLIKA_KEY"), os.environ.get("UPLIKA_ACCOUNT")
     if not key or not account:
         print("UPLIKA_KEY 또는 UPLIKA_ACCOUNT가 없어 올리지 않았습니다.")
         return 1
-    try:
-        done = posted_today(key, account, now)
-    except Exception as e:  # 확인이 안 되면 같은 날 두 번 올리지 않도록 Idempotency-Key에 맡긴다
-        print("오늘 게시 여부 확인 실패:", type(e).__name__, str(e)[:120])
-        done = None
+    done = posted_today(posts or [], now)
     if done:
         print("오늘은 이미 올렸습니다:", done)
         return 0
