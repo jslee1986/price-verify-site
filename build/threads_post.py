@@ -112,9 +112,14 @@ def compose(items: list[tuple], site: str, hook_idx: int) -> list[str]:
     return [root[:LIMIT], reply]
 
 
-def publish(key: str, account: str, parts: list[str], idem: str) -> dict:
-    body = json.dumps({"accountIds": [account], "threadItems": [{"content": p} for p in parts], "wait": True},
-                      ensure_ascii=False).encode("utf-8")
+def publish(key: str, account: str, parts: list[str], idem: str, at: datetime | None = None) -> dict:
+    """at을 주면 업리카에 그 시각으로 예약(업리카 서버가 제시간에 올림). 없으면 바로 올린다."""
+    payload = {"accountIds": [account], "threadItems": [{"content": p} for p in parts]}
+    if at:
+        payload["scheduledAt"] = at.isoformat(timespec="seconds")
+    else:
+        payload["wait"] = True
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request("https://api.uplika.com/v1/posts", data=body, method="POST", headers={
         "authorization": f"Bearer {key}", "content-type": "application/json", "Idempotency-Key": idem})
     with urllib.request.urlopen(req, timeout=90) as r:
@@ -123,6 +128,7 @@ def publish(key: str, account: str, parts: list[str], idem: str) -> dict:
 
 MARKER = "지금 제일 많이 내린 거"
 RECENT_DAYS = 3  # 이 기간 안에 올린 상품은 다시 올리지 않음
+SCHEDULE_HOUR, SCHEDULE_MINUTE = 8, 30  # 새벽 실행이 예약해 둘 시각(한국시각)
 
 
 def fetch_posts(key: str, since: datetime) -> list[dict]:
@@ -185,9 +191,15 @@ def main() -> int:
     if os.environ.get("DRY_RUN") == "1":
         print("DRY_RUN: 올리지 않았습니다.")
         return 0
-    if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_run") and not 8 <= now.hour < 22:
-        print(f"지금은 {now:%H:%M}(한국시각)이라 올리지 않습니다. 08~22시에만 자동으로 올립니다.")
-        return 0
+    at = None
+    if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_run"):
+        if now.hour >= 22:
+            print(f"지금은 {now:%H:%M}(한국시각)이라 올리지 않습니다. 다음 날 아침 실행에서 올립니다.")
+            return 0
+        if now.hour < 8:
+            # 깃허브 예약 실행은 몇 시간씩 늦거나 빠진다. 새벽에 도는 실행이 있으면
+            # 오늘 아침 08:30 글을 업리카에 예약해 두고, 업리카가 제시간에 올리게 한다.
+            at = now.replace(hour=SCHEDULE_HOUR, minute=SCHEDULE_MINUTE, second=0, microsecond=0)
     if not key or not account:
         print("UPLIKA_KEY 또는 UPLIKA_ACCOUNT가 없어 올리지 않았습니다.")
         return 1
@@ -195,13 +207,13 @@ def main() -> int:
     if done:
         print("오늘은 이미 올렸습니다:", done)
         return 0
-    res = publish(key, account, parts, f"pricedrop-threads-{now:%Y-%m-%d}")
-    print("결과:", res.get("status"), res.get("permalink"))
+    res = publish(key, account, parts, f"pricedrop-threads-{now:%Y-%m-%d}", at)
+    print("결과:", res.get("status"), res.get("permalink"), f"(예약 {at:%H:%M})" if at else "")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
-            f.write(f"### 쓰레드 게시\n- 상태: {res.get('status')}\n- 링크: {res.get('permalink')}\n\n```\n{parts[0]}\n```\n")
-    return 0 if res.get("status") in ("published", "publishing") else 1
+            f.write(f"### 쓰레드 게시\n- 상태: {res.get('status')}{f' (한국시각 {at:%H:%M} 예약)' if at else ''}\n- 링크: {res.get('permalink')}\n\n```\n{parts[0]}\n```\n")
+    return 0 if res.get("status") in ("published", "publishing", "scheduled") else 1
 
 
 if __name__ == "__main__":
