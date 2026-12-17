@@ -36,6 +36,9 @@ GA_ID = "G-94YKD1HWTY"
 MAX_PCT = 50
 MAX_SWING = 2
 KEEP_DAYS = 60
+# 새 사이트라 구글이 하루 몇 번밖에 안 온다. 사이트맵에는 중요한 페이지만 넣어서
+# 그 몇 번이 기록 긴 상품·지금 내린 상품부터 가게 한다(나머지 페이지는 그대로 있고 링크로 연결됨).
+SITEMAP_PRODUCTS = 150
 CAT_ALIAS = {"로켓프레시": "식품"}
 # 카테고리 주소용 영문 이름 (모르는 카테고리는 해시로)
 CAT_SLUG = {
@@ -442,6 +445,13 @@ PRIVACY = """<h1>개인정보 처리방침</h1>
 
 
 # ---------------------------------------------------------------- 빌드
+def sitemap_products(entries: list, site: str, today: str, n: int = SITEMAP_PRODUCTS) -> list[tuple]:
+    """사이트맵에 넣을 상품 페이지: 지금 가격이 있는 것 중 '지금 내린 상품' 먼저, 그다음 기록이 긴 순."""
+    live = [(pid, c, d) for pid, c, o, d, stale in entries if not stale]
+    live.sort(key=lambda x: (x[2] is None, -(x[1].get("days_observed") or 0), str(x[0])))
+    return [(f"{site}/p/{page_id(pid)}.html", c.get("last_seen") or today) for pid, c, d in live[:n]]
+
+
 def build(cards_raw: list[dict], archive: dict, site: str, out: Path) -> dict:
     now = datetime.now(KST)
     today = now.strftime("%Y-%m-%d")
@@ -494,7 +504,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path) -> dict:
         cat = cat_name(c)
         related = [x for x in by_cat.get(cat, []) if str(x[0]["id"]) != pid][:6]
         (out / "p" / f"{page_id(pid)}.html").write_text(product_page(c, o, d, related, site, updated, stale), encoding="utf-8")
-        urls.append((f"{site}/p/{page_id(pid)}.html", c.get("last_seen") or today))
+    urls += sitemap_products(entries, site, today)
     # 모든 카테고리에 페이지를 만든다 (상품 페이지 위 경로 링크가 끊기지 않도록).
     # 오늘 내린 상품이 없는 카테고리는 최근 확인한 상품을 보여 준다.
     all_cats: dict[str, list] = {}
@@ -526,7 +536,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path) -> dict:
         {"generated_at": now.isoformat(), "items": merged}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     stats = {"fresh": len(fresh), "pages": len(entries), "stale": sum(1 for x in entries if x[4]),
-             "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values())}
+             "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values()), "sitemap": len(urls)}
     return stats
 
 
@@ -549,7 +559,7 @@ def main() -> int:
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write(f"### 사이트 빌드\n- 상품 페이지 {stats['pages']}개 (지금 가격 있는 것 {stats['fresh']}, 최근 60일 기록만 {stats['stale']})\n"
-                    f"- 카테고리 페이지 {stats['categories']}개, 가격 내린 상품 {stats['drops']}개\n- 전체 용량 {size / 1e6:.1f}MB\n")
+                    f"- 카테고리 페이지 {stats['categories']}개, 가격 내린 상품 {stats['drops']}개\n- 사이트맵 주소 {stats['sitemap']}개\n- 전체 용량 {size / 1e6:.1f}MB\n")
     return 0
 
 
