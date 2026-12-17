@@ -474,7 +474,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path) -> dict:
     (out / "c").mkdir()
     (out / "data").mkdir()
     (out / "assets").mkdir()
-    for name in ("index.html", ".nojekyll", "README.md"):
+    for name in ("index.html", ".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
     shutil.copy2(ROOT / "build" / "page.css", out / "assets" / "page.css")
