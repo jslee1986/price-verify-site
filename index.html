@@ -32,6 +32,7 @@
 
   .intro{padding-top:22px;padding-bottom:12px}
   h1{font-size:clamp(22px,3.2vw,30px);line-height:1.2;margin:0;letter-spacing:-.035em;font-weight:800}
+  .lead{font-size:14.5px;line-height:1.55;color:var(--sub);margin:8px 0 0;max-width:72ch;word-break:keep-all}
 
   /* 카테고리 탭: 할인 센 순서, 탭 옆 숫자 = 그 카테고리 상위 3개 평균 할인 */
   .tabs{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0 10px}
@@ -102,6 +103,7 @@
     .tabs .wrap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
     .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px}
     .intro{padding-top:16px;padding-bottom:8px}
+    .lead{font-size:13.5px}
     .pct{font-size:20px} .now{font-size:16px}
   }
   @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
@@ -120,6 +122,7 @@
 <main>
   <div class="wrap intro">
     <h1>오늘 주목해볼 가격인하 쿠팡상품</h1>
+    <p class="lead">쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.</p>
   </div>
   <nav class="tabs" aria-label="카테고리"><div class="wrap" id="tabs" role="tablist"></div></nav>
   <div class="wrap">
