@@ -31,8 +31,14 @@
   .demo-bar{background:var(--warn-soft);color:var(--warn);font-size:13px;text-align:center;padding:6px 12px;font-weight:700;display:none}
 
   .intro{padding-top:22px;padding-bottom:12px}
-  h1{font-size:clamp(22px,3.2vw,30px);line-height:1.2;margin:0;letter-spacing:-.035em;font-weight:800}
+  h1{font-size:clamp(22px,3.2vw,30px);line-height:1.2;margin:0;letter-spacing:-.035em;font-weight:800;word-break:keep-all}
   .lead{font-size:14.5px;line-height:1.55;color:var(--sub);margin:8px 0 0;max-width:72ch;word-break:keep-all}
+  .malls{display:flex;gap:6px;padding-bottom:10px}
+  .malls a{font-size:13.5px;font-weight:700;text-decoration:none;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:5px 13px}
+  .malls a[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .summary{font-size:13.5px;line-height:1.6;color:var(--sub);background:var(--card);border-radius:12px;padding:10px 13px;margin:10px 0 0;max-width:72ch;word-break:keep-all}
+  .summary b{color:var(--ink)}
+  .claim{font-size:12px;color:var(--mute);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
   /* 카테고리 탭: 할인 센 순서, 탭 옆 숫자 = 그 카테고리 상위 3개 평균 할인 */
   .tabs{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0 10px}
@@ -116,6 +122,7 @@
     <div class="live" id="updated">불러오는 중</div>
   </div>
   <div class="wrap disclose">이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</div>
+  <!--SECTION_NAV-->
   <div class="demo-bar" id="demoBar">시연용 가상 데이터입니다. 실제 가격이 아닙니다.</div>
 </header>
 
@@ -123,6 +130,7 @@
   <div class="wrap intro">
     <h1>오늘 주목해볼 가격인하 쿠팡상품</h1>
     <p class="lead">쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.</p>
+    <!--HUB_SUMMARY-->
   </div>
   <nav class="tabs" aria-label="카테고리"><div class="wrap" id="tabs" role="tablist"></div></nav>
   <div class="wrap">
@@ -146,6 +154,9 @@ const CONFIG = {
   TAB_MAX: 12,      // 카테고리 탭을 눌렀을 때 보여줄 최대 상품 수
   MIN_FULL: 3,      // 후보가 이보다 적으면 카테고리 점수를 낮춤
   MALL: '쿠팡',
+  MALL_SHORT: '쿠팡',
+  CHECKS: '하루 4번',   // 가격 확인 횟수 (빈 화면 안내 문구)
+  MIN_STATIC: 100,      // 미리 만든 데이터가 이보다 적으면 비정상으로 보고 DB에서 직접 읽음
   MAX_PCT: 50,      // 이보다 큰 하락은 옵션 변경 의심 → 제외
   MAX_SWING: 2,     // 기록 최고가가 최저가의 2배를 넘으면 제외
 };
@@ -315,6 +326,7 @@ function detailHtml(e) {
     <h3>${esc(c.title)}</h3>
     <div class="nums"><span class="pct">-${d.pct}%</span><span class="now">${won(cur)}</span></div>
     <p class="was"><s>${won(d.ref)}</s>${esc(d.basis)}</p>
+    ${claimLine(c, cur)}
     ${c.excluded ? `<div class="optnote">옵션·용량이 지금과 다른 날의 기록 ${c.excluded}일은 같은 물건이 아니어서 비교에서 뺐습니다.</div>` : ''}
     ${chart(c)}
     ${position(c, cur)}
@@ -327,7 +339,15 @@ function detailHtml(e) {
     </table>
     <div class="verdict ${v.cls}">${v.text}</div>
     <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
-       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(o.mall)}에서 보기 (${ago(o.checked_at)} 확인)</a>`;
+       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 (${ago(o.checked_at)} 확인)</a>`;
+}
+
+// 판매처가 적어 둔 정가 기준 '표시 할인'. 직접 기록한 가격과 나란히 보여 주려고 (값이 없으면 줄 자체가 없음)
+function claimLine(c, cur) {
+  const lp = Number(c.list_price);
+  if (!(lp > 0) || !(cur > 0)) return '';
+  const pct = Math.round((lp - cur) * 100 / lp);
+  return pct >= 1 ? `<p class="claim">${esc(CONFIG.MALL_SHORT)} 표시 할인 -${pct}% (표시 정가 ${won(lp)})</p>` : '';
 }
 
 let ENTRIES = new Map();
@@ -346,9 +366,10 @@ function cardHtml(e, showCat) {
       <h3 class="title">${PAGES.has(String(c.id)) ? `<a href="p/${pageId(c.id)}.html">${esc(c.title)}</a>` : esc(c.title)}</h3>
       <div class="nums"><span class="pct">-${d.pct}%</span><span class="now">${won(o.base_price)}</span></div>
       <p class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s>${esc(d.basis)}</p>
+      ${claimLine(c, o.base_price)}
       ${days >= 2 ? `<button class="trend" data-detail="${esc(c.id)}" aria-label="가격 기록 그래프 크게 보기">${mini(c)}</button>` : ''}
       <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
-         data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="card">${esc(o.mall)}에서 보기</a>
+         data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="card">${esc(CONFIG.MALL_SHORT)}에서 보기</a>
     </div>
   </article>`;
 }
@@ -400,7 +421,7 @@ function showTab(key) {
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === key)));
   if (!VIEW.shown.length) {
     cap.textContent = '';
-    box.innerHTML = `<p class="empty">오늘은 아직 가격이 내린 상품이 없습니다. 하루 4번 확인하니 잠시 뒤 다시 들러 주세요.</p>`;
+    box.innerHTML = `<p class="empty">오늘은 아직 가격이 내린 상품이 없습니다. ${esc(CONFIG.CHECKS)} 확인하니 잠시 뒤 다시 들러 주세요.</p>`;
     return;
   }
   if (!key) {
@@ -423,7 +444,7 @@ document.addEventListener('click', ev => {
     panel.innerHTML = `<button class="x" aria-label="닫기" data-close>×</button><h3>개인정보 처리방침</h3>
       <p>이 사이트는 회원가입이나 개인정보 입력을 받지 않습니다.</p>
       <p>방문 통계를 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키로 방문 페이지, 유입 경로, 기기 종류 같은 익명 통계를 수집하며, 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가기능으로 수집을 막을 수 있습니다.</p>
-      <p>'쿠팡에서 보기'를 누르면 쿠팡 파트너스 링크로 이동하며, 이후 구매 정보는 쿠팡의 정책에 따릅니다.</p>`;
+      <p>'${esc(CONFIG.MALL_SHORT)}에서 보기'를 누르면 ${esc(CONFIG.MALL)} 제휴 링크로 이동하며, 이후 구매 정보는 ${esc(CONFIG.MALL)}의 정책에 따릅니다.</p>`;
     sheet.classList.add('open'); return;
   }
   const tab = ev.target.closest('[data-tab]');
@@ -451,7 +472,7 @@ async function api(path) {
 async function fetchAll() {
   const out = [];
   for (let off = 0; off < CONFIG.LIMIT; off += 1000) {
-    const page = await api(`product_cards?select=*&order=last_checked.desc&limit=1000&offset=${off}`);
+    const page = await api(`product_cards?select=*&best_mall=eq.${encodeURIComponent(CONFIG.MALL)}&order=last_checked.desc&limit=1000&offset=${off}`);
     out.push(...page);
     if (page.length < 1000) break;
   }
@@ -466,7 +487,7 @@ async function loadStatic() {
   const r = await fetch('data/cards.json', { cache: 'no-cache' });
   if (!r.ok) return null;
   const j = await r.json();
-  if (!Array.isArray(j.cards) || j.cards.length < 100) return null;
+  if (!Array.isArray(j.cards) || j.cards.length < CONFIG.MIN_STATIC) return null;
   if (Date.now() - Date.parse(j.generated_at) > 12 * 3600e3) return null;
   PAGES = new Set(j.cards.map(c => String(c.id)));
   return j.cards;
@@ -499,7 +520,7 @@ function demoData() {
     return { id: 'd' + (++n), category: cat, title, image_url: '', current_best: cur, days_observed: spark.length,
       observed_since: spark[0].d, window_min: Math.min(...win), window_max: Math.max(...win),
       window_avg: Math.round(win.reduce((a, b) => a + b, 0) / win.length), spark, last_checked: iso(1),
-      offers: [{ mall: '쿠팡', base_price: cur, aff_url: 'https://example.com', is_affiliate: true, is_fresh: true, checked_at: iso(1) }] };
+      offers: [{ mall: CONFIG.MALL, base_price: cur, aff_url: 'https://example.com', is_affiliate: true, is_fresh: true, checked_at: iso(1) }] };
   };
   const out = [];
   const cats = { '여성패션': [59000, 0.45], '가전디지털': [259000, 0.22], '주방용품': [32900, 0.18], '식품': [19900, 0.08], '생활용품': [12900, 0.04] };
