@@ -33,6 +33,7 @@ KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
 MALL = "쿠팡"
 GA_ID = "G-94YKD1HWTY"
+MIN_PCT = 3            # 이보다 적게 내린 상품은 내린 상품으로 안 봄 (첫 화면과 같은 기준)
 MAX_PCT = 50
 MAX_SWING = 2
 KEEP_DAYS = 60
@@ -213,7 +214,7 @@ def judge(c: dict, cur: int) -> dict | None:
     else:
         ref, basis = max_prev, "기록 최고가 대비"
     pct = round((ref - cur) * 100 / ref)
-    if pct < 1 or pct > MAX_PCT or max_prev > min_prev * MAX_SWING:
+    if pct < MIN_PCT or pct > MAX_PCT or max_prev > min_prev * MAX_SWING:
         return None
     if any(abs(cur / ref - k) <= 0.04 for k in (1 / 2, 1 / 3, 1 / 4, 2 / 3)):
         return None

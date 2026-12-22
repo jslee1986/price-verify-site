@@ -167,6 +167,7 @@ const CONFIG = {
   MALL_SHORT: '쿠팡',
   CHECKS: '하루 4번',   // 가격 확인 횟수 (빈 화면 안내 문구)
   MIN_STATIC: 100,      // 미리 만든 데이터가 이보다 적으면 비정상으로 보고 DB에서 직접 읽음
+  MIN_PCT: 3,           // 이보다 적게 내린 상품은 '내린 상품'으로 치지 않음
   MAX_PCT: 50,      // 이보다 큰 하락은 옵션 변경 의심 → 제외
   MAX_SWING: 2,     // 기록 최고가가 최저가의 2배를 넘으면 제외
 };
@@ -266,7 +267,7 @@ function judgeCandidate(c, cur) {
   else if (drop) { ref = last.p; basis = `직전 기록(${md(last.d)}) 대비`; }
   else { ref = maxPrev; basis = '기록 최고가 대비 · 기록 중 최저'; }
   const pct = Math.round((ref - cur) * 100 / ref);
-  if (pct < 1) return null;
+  if (pct < CONFIG.MIN_PCT) return null;
   // 하루 사이 절반 이하로 떨어지거나, 기록 안에서 가격이 2배 넘게 오르내린 상품은
   // 옵션·용량이 바뀐 경우가 많아 할인으로 보지 않음 (가짜 할인 방지)
   if (pct > CONFIG.MAX_PCT || maxPrev > minPrev * CONFIG.MAX_SWING) return null;
@@ -452,7 +453,7 @@ function runSearch(q) {
     cap.textContent = '';
     box.innerHTML = `<div class="miss"><b>'${esc(q.trim())}'은(는) 지금 기록 중인 상품에 없어요.</b>
       ${esc(CONFIG.MALL_SHORT)} 인기 상품 ${ALL.length.toLocaleString('ko-KR')}개의 가격을 매일 직접 기록하고,
-      정가만 부풀린 할인이나 옵션·묶음이 바뀐 가짜 할인은 걸러서 실제로 내린 상품만 보여 드려요.</div>`
+      할인 폭이 3%도 안 되는 상품, 정가만 부풀린 할인, 옵션·묶음이 바뀐 가짜 할인은 빼고 실제로 내린 상품만 보여 드려요.</div>`
       + (items.length ? `<p class="caption miss-cap">대신 오늘 가격이 내린 상품입니다.</p>` + items.map(e => cardHtml(e, true)).join('') : '');
   }
   clearTimeout(QT);
