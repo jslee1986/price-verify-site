@@ -405,7 +405,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     pid = page_id(c["id"])
     cur = o.get("base_price")
     cat = cat_name(c)
-    canonical = f"{site}/p/{pid}.html"
+    canonical = f"{site}/{CUR.base}p/{pid}.html"
     title = f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY"
     stats = ""
     if (c.get("days_observed") or 0) >= 2 and c.get("window_min"):
