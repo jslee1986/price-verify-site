@@ -49,13 +49,7 @@
   .tab[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
   .tab[aria-selected="true"] span{color:#a9c1ff}
   .caption{font-size:13px;color:var(--mute);margin:2px 0 10px}
-  .search{margin:12px 0 0;max-width:520px}
-  .search input{width:100%;font:inherit;font-size:15px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
-  .search input:focus{outline:2px solid var(--down);outline-offset:1px;border-color:transparent}
   .nodrop{font-size:12.5px;color:var(--mute);margin:0}
-  .miss{grid-column:1/-1;background:var(--card);border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.6;color:var(--sub);word-break:keep-all}
-  .miss b{color:var(--ink);display:block;margin-bottom:2px}
-  .miss-cap{grid-column:1/-1;margin:6px 0 0}
 
   .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 12px}
   .card{background:var(--card);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
@@ -138,9 +132,6 @@
     <h1>오늘 주목해볼 가격인하 쿠팡상품</h1>
     <p class="lead">쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.</p>
     <!--HUB_SUMMARY-->
-    <form class="search" role="search" onsubmit="return false">
-      <input id="q" type="search" placeholder="기록 중인 상품 검색 (예: 세제, 이어폰)" aria-label="기록 중인 상품 검색" autocomplete="off">
-    </form>
   </div>
   <nav class="tabs" aria-label="카테고리"><div class="wrap" id="tabs" role="tablist"></div></nav>
   <div class="wrap">
@@ -431,35 +422,7 @@ function render(cards) {
   track('top_categories', { cats: shown.map(s => s.name).join(',') });
 }
 
-/* ---------- 검색: 이 사이트가 가격을 기록 중인 상품 안에서만 ---------- */
-const norm = t => String(t || '').toLowerCase().replace(/\s+/g, '');
-let TAB = '', QT = null;
-function runSearch(q) {
-  const words = String(q || '').toLowerCase().split(/\s+/).map(norm).filter(Boolean);
-  if (!words.length) { showTab(TAB); return; }
-  const box = document.getElementById('cats'), cap = document.getElementById('caption');
-  document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', 'false'));
-  const hits = ALL.filter(e => { const t = norm(e.c.title); return words.every(w => t.includes(w)); })
-    .sort((a, b) => (b.d ? b.d.pct : -1) - (a.d ? a.d.pct : -1) || (b.c.days_observed || 0) - (a.c.days_observed || 0));
-  const drops = hits.filter(e => e.d).length;
-  cap.textContent = hits.length
-    ? `'${q.trim()}' 기록 중인 상품 ${hits.length}개${drops ? ` · 지금 내린 상품 ${drops}개를 먼저 보여드립니다` : ''}${hits.length > 48 ? ' (위 48개)' : ''}`
-    : '';
-  if (hits.length) {
-    box.innerHTML = hits.slice(0, 48).map(e => cardHtml(e, true)).join('');
-  } else {
-    // 기록에 없는 검색어: 이유를 한 줄로 알리고, 그 아래에 오늘 내린 상품을 그대로 보여 준다
-    const items = VIEW.shown.flatMap(s => s.top).sort((a, b) => b.d.pct - a.d.pct || b.d.amount - a.d.amount);
-    cap.textContent = '';
-    box.innerHTML = `<div class="miss"><b>'${esc(q.trim())}'은(는) 지금 기록 중인 상품에 없어요.</b>
-      ${esc(CONFIG.MALL_SHORT)} 인기 상품 ${ALL.length.toLocaleString('ko-KR')}개의 가격을 매일 직접 기록하고,
-      할인 폭이 3%도 안 되는 상품, 정가만 부풀린 할인, 옵션·묶음이 바뀐 가짜 할인은 빼고 실제로 내린 상품만 보여 드려요.</div>`
-      + (items.length ? `<p class="caption miss-cap">대신 오늘 가격이 내린 상품입니다.</p>` + items.map(e => cardHtml(e, true)).join('') : '');
-  }
-  clearTimeout(QT);
-  QT = setTimeout(() => track('search', { search_term: q.trim().slice(0, 40), results: hits.length }), 1200);
-}
-document.getElementById('q').addEventListener('input', ev => runSearch(ev.target.value));
+let TAB = '';
 
 function showTab(key) {
   TAB = key;
@@ -494,7 +457,7 @@ document.addEventListener('click', ev => {
     sheet.classList.add('open'); return;
   }
   const tab = ev.target.closest('[data-tab]');
-  if (tab) { document.getElementById('q').value = ''; showTab(tab.dataset.tab); return; }
+  if (tab) { showTab(tab.dataset.tab); return; }
   const more = ev.target.closest('[data-detail]');
   if (more) {
     const e = ENTRIES.get(more.dataset.detail);

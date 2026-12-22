@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import time
 import os
 import re
 import shutil
@@ -90,15 +91,28 @@ def fetch_cards(base: str, key: str) -> list[dict]:
     headers = {"apikey": key}
     if not key.startswith("sb_"):
         headers["Authorization"] = f"Bearer {key}"
-    # 상품이 늘어 한 번에 1,000개씩 '최근 확인 순'으로 읽으면 DB 시간 제한(500 오류)에 걸림
-    # → 쿠팡/알리를 나눠서, 상품 번호 순으로 500개씩 읽는다
+    # 상품이 늘어 '최근 확인 순 1,000개씩'은 DB 시간 제한(500 오류)에 걸림.
+    # → 쿠팡/알리를 나눠, 상품 번호 순으로 '마지막으로 받은 번호 다음부터' 300개씩 읽는다
+    #   (건너뛰기(offset)는 뒤로 갈수록 느려져서 쓰지 않음). 일시 오류는 3번까지 다시 시도.
+    from urllib.parse import quote
     out: list[dict] = []
-    for part in ("id=not.like.ali-*", "id=like.ali-*"):
-        for off in range(0, 10000, 500):
-            page = http_json(f"{base}/rest/v1/product_cards?select=*&{part}&order=id&limit=500&offset={off}", headers)
+    for part in ("id.not.like.ali-*", "id.like.ali-*"):
+        last = ""
+        for _ in range(100):
+            cond = f"{part},id.gt.{quote(last, safe='')}" if last else part
+            url = f"{base}/rest/v1/product_cards?select=*&and=({cond})&order=id&limit=300"
+            for attempt in range(3):
+                try:
+                    page = http_json(url, headers)
+                    break
+                except Exception:
+                    if attempt == 2:
+                        raise
+                    time.sleep(3 * (attempt + 1))
             out.extend(page)
-            if len(page) < 500:
+            if len(page) < 300:
                 break
+            last = str(page[-1]["id"])
     out.sort(key=lambda c: str(c.get("last_checked") or ""), reverse=True)
     return out
 
