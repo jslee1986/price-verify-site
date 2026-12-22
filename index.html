@@ -450,9 +450,9 @@ function runSearch(q) {
     // 기록에 없는 검색어: 이유를 한 줄로 알리고, 그 아래에 오늘 내린 상품을 그대로 보여 준다
     const items = VIEW.shown.flatMap(s => s.top).sort((a, b) => b.d.pct - a.d.pct || b.d.amount - a.d.amount);
     cap.textContent = '';
-    box.innerHTML = `<div class="miss"><b>'${esc(q.trim())}'은(는) 아직 가격을 기록하지 않는 상품이에요.</b>
-      이 사이트는 ${esc(CONFIG.MALL_SHORT)}에서 많이 팔리는 상품 ${ALL.length.toLocaleString('ko-KR')}개만 골라 매일 가격을 기록하고,
-      기록이 쌓인 상품만 "지금 싼지" 판단해 드립니다. 찾아본 상품은 기록 대상에 추가하는 데 참고합니다.</div>`
+    box.innerHTML = `<div class="miss"><b>'${esc(q.trim())}'은(는) 지금 기록 중인 상품에 없어요.</b>
+      ${esc(CONFIG.MALL_SHORT)} 인기 상품 ${ALL.length.toLocaleString('ko-KR')}개의 가격을 매일 직접 기록하고,
+      정가만 부풀린 할인이나 옵션·묶음이 바뀐 가짜 할인은 걸러서 실제로 내린 상품만 보여 드려요.</div>`
       + (items.length ? `<p class="caption miss-cap">대신 오늘 가격이 내린 상품입니다.</p>` + items.map(e => cardHtml(e, true)).join('') : '');
   }
   clearTimeout(QT);
