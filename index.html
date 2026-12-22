@@ -517,10 +517,11 @@ async function api(path) {
 }
 async function fetchAll() {
   const out = [];
-  for (let off = 0; off < CONFIG.LIMIT; off += 1000) {
-    const page = await api(`product_cards?select=*&best_mall=eq.${encodeURIComponent(CONFIG.MALL)}&order=last_checked.desc&limit=1000&offset=${off}`);
+  for (let off = 0; off < CONFIG.LIMIT; off += 500) {
+    const part = CONFIG.MALL === '쿠팡' ? 'id=not.like.ali-*' : 'id=like.ali-*';
+    const page = await api(`product_cards?select=*&${part}&order=id&limit=500&offset=${off}`);
     out.push(...page);
-    if (page.length < 1000) break;
+    if (page.length < 500) break;
   }
   return out;
 }
