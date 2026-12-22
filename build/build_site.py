@@ -90,12 +90,16 @@ def fetch_cards(base: str, key: str) -> list[dict]:
     headers = {"apikey": key}
     if not key.startswith("sb_"):
         headers["Authorization"] = f"Bearer {key}"
+    # 상품이 늘어 한 번에 1,000개씩 '최근 확인 순'으로 읽으면 DB 시간 제한(500 오류)에 걸림
+    # → 쿠팡/알리를 나눠서, 상품 번호 순으로 500개씩 읽는다
     out: list[dict] = []
-    for off in range(0, 12000, 1000):
-        page = http_json(f"{base}/rest/v1/product_cards?select=*&order=last_checked.desc&limit=1000&offset={off}", headers)
-        out.extend(page)
-        if len(page) < 1000:
-            break
+    for part in ("id=not.like.ali-*", "id=like.ali-*"):
+        for off in range(0, 10000, 500):
+            page = http_json(f"{base}/rest/v1/product_cards?select=*&{part}&order=id&limit=500&offset={off}", headers)
+            out.extend(page)
+            if len(page) < 500:
+                break
+    out.sort(key=lambda c: str(c.get("last_checked") or ""), reverse=True)
     return out
 
 
