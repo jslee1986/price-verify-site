@@ -735,7 +735,10 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
 
     (base / "index.html").write_text(hub_page(entries, by_cat, nav, root), encoding="utf-8")
     (base / "data" / "cards.json").write_text(json.dumps(
-        {"generated_at": now.isoformat(), "cards": list(fresh.values())}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        # 첫 화면은 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
+        {"generated_at": now.isoformat(), "tracked": len(fresh),
+         "cards": [fresh[str(c["id"])] for lst in by_cat.values() for c, _o, _d in lst if str(c["id"]) in fresh]},
+        ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (base / "data" / "archive.json").write_text(json.dumps(
         {"generated_at": now.isoformat(), "items": merged}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     st = {"fresh": len(fresh), "pages": len(entries), "stale": sum(1 for x in entries if x[4]),
