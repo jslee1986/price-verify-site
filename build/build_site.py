@@ -33,6 +33,7 @@ KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
 MALL = "쿠팡"
 GA_ID = "G-94YKD1HWTY"
+MIN_PCT = 3            # 이보다 적게 내린 상품은 내린 상품으로 안 봄 (첫 화면과 같은 기준)
 MAX_PCT = 50
 MAX_SWING = 2
 KEEP_DAYS = 60
@@ -59,7 +60,7 @@ ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
            "이 구역의 알리익스프레스 링크는 제휴 링크로, 구매가 이루어지면 일정액의 수수료를 제공받습니다.", "추적 목록",
            sitemap_products=120, min_cards=30)
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
-ALI_MIN_DAYS = 7       # 알리 기록이 이만큼 쌓이기 전에는 알리 구역을 검색에 내보내지 않음(noindex) 
+ALI_MIN_DAYS = 3       # 알리 기록이 이만큼 쌓이기 전에는 알리 구역을 검색에 내보내지 않음(noindex)
 
 # 카테고리 주소용 영문 이름 (모르는 카테고리는 해시로)
 CAT_SLUG = {
@@ -213,7 +214,7 @@ def judge(c: dict, cur: int) -> dict | None:
     else:
         ref, basis = max_prev, "기록 최고가 대비"
     pct = round((ref - cur) * 100 / ref)
-    if pct < 1 or pct > MAX_PCT or max_prev > min_prev * MAX_SWING:
+    if pct < MIN_PCT or pct > MAX_PCT or max_prev > min_prev * MAX_SWING:
         return None
     if any(abs(cur / ref - k) <= 0.04 for k in (1 / 2, 1 / 3, 1 / 4, 2 / 3)):
         return None
