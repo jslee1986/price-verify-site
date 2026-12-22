@@ -497,7 +497,7 @@ async function loadStatic() {
   const r = await fetch('data/cards.json', { cache: 'no-cache' });
   if (!r.ok) return null;
   const j = await r.json();
-  if (!Array.isArray(j.cards) || j.cards.length < CONFIG.MIN_STATIC) return null;
+  if (!Array.isArray(j.cards) || (j.tracked ?? j.cards.length) < CONFIG.MIN_STATIC) return null;   // tracked = 기록 중인 전체 상품 수 (파일엔 오늘 내린 상품만)
   if (Date.now() - Date.parse(j.generated_at) > 12 * 3600e3) return null;
   PAGES = new Set(j.cards.map(c => String(c.id)));
   return j.cards;
