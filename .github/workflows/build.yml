@@ -55,6 +55,37 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v4
 
+  # 배포 뒤 사이트맵 주소를 IndexNow로 네이버·빙에 알린다. 하루(한국 날짜) 1번만.
+  indexnow:
+    needs: deploy
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - id: day
+        run: echo "kst=$(TZ=Asia/Seoul date +%F)" >> "$GITHUB_OUTPUT"
+      - id: done
+        uses: actions/cache/restore@v4
+        with:
+          path: .indexnow-done
+          key: indexnow-${{ steps.day.outputs.kst }}
+          lookup-only: true
+      - name: IndexNow 알리기
+        if: steps.done.outputs.cache-hit != 'true'
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://pricedrop.kr' }}
+        run: python build/indexnow.py && echo "${{ steps.day.outputs.kst }}" > .indexnow-done
+      - name: 오늘 알렸다고 표시
+        if: steps.done.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .indexnow-done
+          key: indexnow-${{ steps.day.outputs.kst }}
+
   # 공개 저장소의 예약 실행은 60일 동안 저장소 활동이 없으면 꺼질 수 있어, 예약 실행 때마다 다시 켜 둔다
   keepalive:
     if: github.event_name == 'schedule'

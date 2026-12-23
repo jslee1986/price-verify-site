@@ -108,7 +108,8 @@ def compose(items: list[tuple], site: str, hook_idx: int) -> list[str]:
             break
     else:
         root = f"{DISCLOSURE}\n\n지금 제일 많이 내린 거 👇\n" + "\n".join(lines) + "\n\n전체는 댓글 링크 👇"
-    reply = f"가격 내린 쿠팡템 전체 보기 → {site}\n(가격은 계속 바뀌니까 결제 전에 꼭 확인!)"
+    # 쓰레드 앱 안 브라우저로 들어오면 애널리틱스에 '직접 입력'으로 잡혀서, 출처 표시를 붙인다
+    reply = f"가격 내린 쿠팡템 전체 보기 → {site}/?utm_source=threads&utm_medium=social&utm_campaign=daily_drops\n(가격은 계속 바뀌니까 결제 전에 꼭 확인!)"
     return [root[:LIMIT], reply]
 
 
