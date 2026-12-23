@@ -124,7 +124,7 @@
   </div>
   <div class="wrap disclose">이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</div>
   <!--SECTION_NAV-->
-  <div class="demo-bar" id="demoBar">시연용 가상 데이터입니다. 실제 가격이 아닙니다.</div>
+  <div class="demo-bar" id="demoBar"></div>
 </header>
 
 <main>
@@ -507,7 +507,7 @@ async function load() {
   const demo = new URLSearchParams(location.search).has('demo');
   let cards;
   try {
-    if (demo) { document.getElementById('demoBar').style.display = 'block'; cards = demoData(); }
+    if (demo) { const bar = document.getElementById('demoBar'); bar.textContent = '시연용 가상 데이터입니다. 실제 가격이 아닙니다.'; bar.style.display = 'block'; cards = demoData(); }
     else cards = (await loadStatic().catch(() => null)) || await fetchAll();
   } catch (e) {
     document.getElementById('cats').innerHTML = `<p class="empty">가격 기록을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요. (${esc(e.message).slice(0, 120)})</p>`;
