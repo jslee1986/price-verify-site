@@ -61,6 +61,7 @@ ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
            "이 구역의 알리익스프레스 링크는 제휴 링크로, 구매가 이루어지면 일정액의 수수료를 제공받습니다.", "추적 목록",
            sitemap_products=120, min_cards=30)
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
+INDEXNOW_KEY = "98b58e7b6d7a30e15cd530845274333c"   # 공개 키(비밀 아님): 루트의 <키>.txt 로 소유 확인 (build/indexnow.py)
 ALI_MIN_DAYS = 3       # 알리 기록이 이만큼 쌓이기 전에는 알리 구역을 검색에 내보내지 않음(noindex)
 
 # 카테고리 주소용 영문 이름 (모르는 카테고리는 해시로)
@@ -565,7 +566,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
         shutil.rmtree(out)
     out.mkdir(parents=True)
     (out / "assets").mkdir()
-    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png"):
+    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", INDEXNOW_KEY + ".txt"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
     shutil.copy2(ROOT / "build" / "page.css", out / "assets" / "page.css")
