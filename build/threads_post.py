@@ -74,10 +74,13 @@ def pick(cards: list[dict], n: int = 3, exclude: frozenset = frozenset()) -> lis
     day = latest_day(cards)
     bs.kst_today = lambda: day  # noqa: E731
 
+    newest = bs.newest_check(bs.coupang_offer(c) for c in cards)
     found = []
     for c in cards:
         o = bs.coupang_offer(c)
         if not o or not o.get("is_fresh") or o.get("in_stock") is False:
+            continue
+        if not bs.checked_recently(o, newest):   # 사이트와 같은 기준: 하루 넘게 다시 못 본 가격은 안 올림
             continue
         s = bs.slim(c)
         cv = bs.comparable(s, s["offers"][0])
