@@ -38,6 +38,7 @@ MIN_PCT = 3            # 이보다 적게 내린 상품은 내린 상품으로 �
 MAX_PCT = 50
 MAX_SWING = 2
 KEEP_DAYS = 60
+MAX_AGE_H = 24         # 가격 확인이 최신 수집보다 이만큼 넘게 뒤처진 상품은 '오늘 내린 상품'에서 뺌
 # 새 사이트라 구글이 하루 몇 번밖에 안 온다. 사이트맵에는 중요한 페이지만 넣어서
 # 그 몇 번이 기록 긴 상품·지금 내린 상품부터 가게 한다(나머지 페이지는 그대로 있고 링크로 연결됨).
 SITEMAP_PRODUCTS = 150
@@ -137,6 +138,25 @@ def mall_offer(c: dict, mall: str | None = None) -> dict | None:
 
 def coupang_offer(c: dict) -> dict | None:
     return mall_offer(c, MALL)
+
+
+def checked_dt(o: dict | None) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str((o or {}).get("checked_at")).replace("Z", "+00:00"))
+        return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
+
+
+def newest_check(offers) -> datetime | None:
+    """그 몰의 가장 최근 확인 시각. 지금 시각이 아니라 이걸 기준으로 재야, 수집이 한 번 밀렸을 때 목록이 통째로 비지 않는다
+    (그때는 화면 위 '마지막 확인 N시간 전'이 늦은 정도를 알려 준다)."""
+    return max((t for t in map(checked_dt, offers) if t), default=None)
+
+
+def checked_recently(o: dict | None, newest: datetime | None) -> bool:
+    t = checked_dt(o)
+    return bool(t and newest and newest - t <= timedelta(hours=MAX_AGE_H))
 
 
 def note_meta(c: dict) -> dict:
@@ -450,7 +470,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
   <div class="pic">{img}</div>
   <div class="info">
     <h1>{e(c['title'])} 가격 기록</h1>
-    <p class="now-line"><span class="label">{'마지막으로 확인한 가격' if stale else '지금 가격'}</span> <b class="now">{won(cur)}</b></p>
+    <p class="now-line"><span class="label">{'마지막으로 확인한 가격' if stale or c.get('aged') else '지금 가격'}</span> <b class="now">{won(cur)}</b></p>
     {drop_line}
     {claim}
     <div class="verdict {cls}">{e(vtext)}</div>
@@ -464,7 +484,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
   {opt_note}
   {chart_svg(c)}
   <table class="stats">
-    <tr><th>{'마지막 확인 가격' if stale else '오늘 가격'}</th><td>{won(cur)}</td></tr>
+    <tr><th>{'마지막 확인 가격' if stale or c.get('aged') else '오늘 가격'}</th><td>{won(cur)}</td></tr>
     <tr><th>최근 30일 최저</th><td>{won(c.get('window_min')) if enough else '-'}</td></tr>
     <tr><th>최근 30일 평균</th><td>{won(c.get('window_avg')) if enough else '-'}</td></tr>
     <tr><th>최근 30일 최고</th><td>{won(c.get('window_max')) if enough else '-'}</td></tr>
@@ -528,6 +548,7 @@ ABOUT = """<h1>PRICE VERIFY 소개</h1>
 <li>기록이 7일 이상 쌓인 상품은 최근 30일 평균 가격과 지금 가격을 비교합니다.</li>
 <li>기록이 짧은 상품은 직전 기록이나 기록 중 가장 높았던 가격과 비교합니다.</li>
 <li>하루 만에 절반 넘게 떨어진 경우처럼 기록 오류나 묶음 변경이 의심되는 경우, 가격이 크게 오르내리기만 하는 경우는 '내림'으로 보여 주지 않습니다.</li>
+<li>가장 최근 수집보다 24시간 넘게 전에 확인한 가격은 '오늘 내린 상품'에서 뺍니다.</li>
 </ul>
 <h2>알아 두실 점</h2>
 <ul>
@@ -683,7 +704,8 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
     for d in ("p", "c", "data") + (("b",) if CUR is ALI else ()):
         (base / d).mkdir(parents=True, exist_ok=True)
 
-    entries = []
+    newest = newest_check((c.get("offers") or [None])[0] for c in fresh.values())
+    entries, aged_drops = [], 0
     for pid, c in merged.items():
         o = (c.get("offers") or [None])[0]
         if not o:
@@ -691,6 +713,9 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         cv = comparable(c, o)
         stale = pid not in fresh
         d = None if stale else judge(cv, o.get("base_price"))
+        if not stale and not checked_recently(o, newest):   # 하루 넘게 다시 못 본 가격은 '오늘 내린 상품'이 아님
+            aged_drops += d is not None
+            d, cv = None, dict(cv, aged=True)
         entries.append((pid, cv, o, d, stale))
 
     by_cat: dict[str, list] = {}
@@ -743,7 +768,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
     (base / "data" / "archive.json").write_text(json.dumps(
         {"generated_at": now.isoformat(), "items": merged}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     st = {"fresh": len(fresh), "pages": len(entries), "stale": sum(1 for x in entries if x[4]),
-          "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values()), "brands": brands}
+          "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values()), "brands": brands, "aged_drops": aged_drops}
     return st, urls
 
 
@@ -768,7 +793,7 @@ def main() -> int:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             a = stats.get("ali") or {}
             f.write(f"### 사이트 빌드\n- 상품 페이지 {stats['pages']}개 (지금 가격 있는 것 {stats['fresh']}, 최근 60일 기록만 {stats['stale']})\n"
-                    f"- 카테고리 페이지 {stats['categories']}개, 가격 내린 상품 {stats['drops']}개\n- 사이트맵 주소 {stats['sitemap']}개\n- 전체 용량 {size / 1e6:.1f}MB\n"
+                    f"- 카테고리 페이지 {stats['categories']}개, 가격 내린 상품 {stats['drops']}개 (확인한 지 {MAX_AGE_H}시간 넘어 뺀 것 {stats['aged_drops']}개)\n- 사이트맵 주소 {stats['sitemap']}개\n- 전체 용량 {size / 1e6:.1f}MB\n"
                     f"- 알리: 상품 {a.get('fresh', 0)}개, 내린 상품 {a.get('drops', 0)}개, 브랜드 페이지 {a.get('brands', 0)}개, "
                     f"기록 최장 {stats['ali_days']}일 → {'공개' if stats['ali_public'] else '비공개(검색 제외·첫 화면 연결 안 함)'}\n")
     return 0
