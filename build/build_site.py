@@ -661,7 +661,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str) -> str:
     s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat))
     if CUR is ALI:
         reps = [
-            ("<title>오늘 주목해볼 가격인하 쿠팡상품 | PRICE VERIFY</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE VERIFY</title>"),
+            ("<title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE VERIFY</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE VERIFY</title>"),
             ('content="쿠팡 상품 가격을 매일 직접 기록해, 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 카테고리별로 보여줍니다."',
              'content="알리익스프레스 상품의 한국 배송 원화 가격을 매일 직접 기록해, 판매자가 적은 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 보여줍니다."'),
             ('<div class="wrap disclose">이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</div>',
