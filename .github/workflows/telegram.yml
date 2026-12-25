@@ -42,8 +42,6 @@ jobs:
           python-version: "3.12"
       - name: 글 만들고 올리기
         env:
-          SUPABASE_URL: https://xccmyduakzegsgmtpxxv.supabase.co
-          SUPABASE_KEY: sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1
           SITE_URL: ${{ vars.SITE_URL || 'https://pricedrop.kr' }}
           UPLIKA_KEY: ${{ secrets.UPLIKA_KEY }}
           DRY_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && '1' || '0' }}

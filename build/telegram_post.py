@@ -1,12 +1,13 @@
 """텔레그램 채널에 '기록보다 내린 쿠팡·알리 상품'을 하루 한 번 올린다.
 
-- 판정은 사이트 빌드(build_site.py)·쓰레드 글(threads_post.py)과 같은 규칙을 그대로 쓴다.
+- 상품은 사이트가 이미 만들어 둔 '오늘 내린 상품' 데이터(data/cards.json)에서 고른다. 그래서 글과 사이트의 가격·할인율이
+  항상 같고, 사이트 빌드·쓰레드 글과 동시에 DB를 읽다가 DB가 멈추는 일(500 오류)도 없다.
 - 글에는 쿠팡·알리 링크를 직접 넣지 않고 pricedrop.kr 상품 페이지 주소만 넣는다.
 - 업리카에 연결된 텔레그램 채널을 스스로 찾는다. 연결 전이면 아무것도 올리지 않고 끝낸다.
 - 밤 9시~아침 8시에는 올리지 않는다(광고성 정보는 그 시간에 따로 동의를 받아야 함).
   새벽 실행은 아침 08:40으로 업리카에 예약해 둔다.
 
-환경 변수: SUPABASE_URL, SUPABASE_KEY, UPLIKA_KEY, SITE_URL, DRY_RUN (뜻은 threads_post.py 와 같음)
+환경 변수: UPLIKA_KEY, SITE_URL, DRY_RUN (뜻은 threads_post.py 와 같음)
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ MIN_ITEMS = 3            # 이보다 적으면 그날은 쉰다
 OPEN_HOUR, CLOSE_HOUR = 8, 21
 SCHEDULE_HOUR, SCHEDULE_MINUTE = 8, 40
 TITLE_LEN = 40
+MAX_DATA_H = 24          # 사이트 데이터가 이보다 오래됐으면 올리지 않는다
 
 
 def telegram_account(key: str) -> str | None:
@@ -53,24 +55,25 @@ def clean_title(t: str, n: int = TITLE_LEN) -> str:
     return (cut[:sp] if sp >= n // 2 else cut).rstrip(" ,·-") + "…"
 
 
-def pick(cards: list[dict], mall, n: int, exclude: frozenset = frozenset()) -> list[tuple]:
-    """그 몰에서 많이 내린 순서로, 분류가 겹치지 않게 n개."""
-    bs.CUR = mall
-    rows = [c for c in cards if bs.mall_offer(c)]
-    if not rows:
+def pick(site: str, mall, n: int, now: datetime, exclude: frozenset = frozenset()) -> list[tuple]:
+    """사이트에 지금 떠 있는 그 몰의 내린 상품에서, 많이 내린 순서로 분류가 겹치지 않게 n개."""
+    data = bs.http_json(f"{site}/{mall.base}data/cards.json?ts={int(now.timestamp())}")
+    made = datetime.fromisoformat(data["generated_at"]).astimezone(bs.KST)
+    cards = data.get("cards") or []
+    print(f"{mall.short}: 사이트에 뜬 내린 상품 {len(cards)}개 ({made:%m/%d %H:%M} 기준)")
+    if now - made > timedelta(hours=MAX_DATA_H):
+        print(f"{mall.short}: 데이터가 {MAX_DATA_H}시간 넘게 오래돼 쓰지 않습니다.")
         return []
-    day = tp.latest_day(rows)            # 그날 수집이 아직이면 가장 최근 수집일을 '오늘'로 본다 (쓰레드 글과 같음)
-    bs.kst_today = lambda: day
-    newest = bs.newest_check(bs.mall_offer(c) for c in rows)
+    bs.CUR = mall
+    bs.kst_today = lambda: made.strftime("%Y-%m-%d")     # 사이트를 만든 날 기준으로 판정해야 사이트와 같은 값이 나온다
     found = []
-    for c in rows:
+    for c in cards:
         o = bs.mall_offer(c)
-        if not o.get("is_fresh") or o.get("in_stock") is False or not bs.checked_recently(o, newest):
+        if not o or not o.get("is_fresh") or o.get("in_stock") is False or bs.page_id(c["id"]) in exclude:
             continue
-        s = bs.slim(c)
-        cv = bs.comparable(s, s["offers"][0])
-        d = bs.judge(cv, o.get("base_price"))
-        if d and bs.page_id(c["id"]) not in exclude:
+        cv = bs.comparable(c, o)
+        d = bs.judge(cv, o["base_price"])
+        if d:
             found.append((cv, o, d))
     found.sort(key=lambda x: (-x[2]["pct"], -x[2]["amount"]))
     out, cats = [], set()
@@ -143,11 +146,10 @@ def main() -> int:
         print("오늘은 이미 올렸거나 예약했습니다:", done)
         return 0
 
-    cards = bs.fetch_cards(os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_KEY"])
     exclude = recent_ids(posts)
-    groups = [(mall, pick(cards, mall, n, exclude)) for mall, n in COUNTS]
+    groups = [(mall, pick(site, mall, n, now, exclude)) for mall, n in COUNTS]
     total = sum(len(x) for _, x in groups)
-    print(f"상품 {len(cards)}개 중 올릴 하락 상품 {total}개")
+    print(f"올릴 상품 {total}개")
     if total < MIN_ITEMS:
         print(f"내린 상품이 {MIN_ITEMS}개 미만이라 오늘은 올리지 않습니다.")
         return 0
