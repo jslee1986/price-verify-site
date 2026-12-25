@@ -1,6 +1,6 @@
 """PRICE VERIFY 정적 사이트 빌더.
 
-Supabase의 공개(읽기 전용) 키로 product_cards를 읽어
+Supabase의 공개(읽기 전용) 키로 상품·판매처·일별 가격을 읽어
   - p/<id>.html   : 상품별 가격 기록 페이지 (검색 유입용)
   - c/<slug>.html : 카테고리별 가격 내린 상품 페이지
   - data/cards.json : 대문(index.html)이 읽는 데이터 (방문자마다 Supabase를 부르지 않도록)
@@ -92,32 +92,99 @@ def http_json(url: str, headers: dict | None = None, timeout: int = 60):
         return json.loads(r.read().decode("utf-8"))
 
 
-def fetch_cards(base: str, key: str) -> list[dict]:
-    headers = {"apikey": key}
-    if not key.startswith("sb_"):
-        headers["Authorization"] = f"Bearer {key}"
-    # 상품이 늘어 '최근 확인 순 1,000개씩'은 DB 시간 제한(500 오류)에 걸림.
-    # → 쿠팡/알리를 나눠, 상품 번호 순으로 '마지막으로 받은 번호 다음부터' 300개씩 읽는다
-    #   (건너뛰기(offset)는 뒤로 갈수록 느려져서 쓰지 않음). 일시 오류는 3번까지 다시 시도.
+API_ROWS = 1000          # Supabase가 한 번에 주는 최대 줄 수
+WINDOW_DAYS = 30         # 카드에 담는 가격 기록 기간 (DB의 product_cards 뷰와 같음)
+FRESH_H = 36             # 이 안에 확인된 가격만 '현재가'로 인정 (뷰와 같음)
+
+
+def _api_headers(key: str) -> dict:
+    return {"apikey": key} if key.startswith("sb_") else {"apikey": key, "Authorization": f"Bearer {key}"}
+
+
+def _api_rows(base: str, headers: dict, query: str) -> list[dict]:
+    """일시 오류는 3번까지 다시 시도."""
+    for attempt in range(3):
+        try:
+            return http_json(f"{base}/rest/v1/{query}", headers)
+        except Exception:
+            if attempt == 2:
+                raise
+            time.sleep(3 * (attempt + 1))
+    return []
+
+
+def _by_product(base: str, headers: dict, query: str, ids: list[str], size: int) -> dict[str, list[dict]]:
+    """상품 번호 구간(size개씩)으로 나눠 읽어 상품별로 묶는다. ids는 DB가 준 순서 그대로여야 구간이 맞는다."""
+    from concurrent.futures import ThreadPoolExecutor
     from urllib.parse import quote
-    out: list[dict] = []
-    for part in ("id.not.like.ali-*", "id.like.ali-*"):
-        last = ""
-        for _ in range(100):
-            cond = f"{part},id.gt.{quote(last, safe='')}" if last else part
-            url = f"{base}/rest/v1/product_cards?select=*&and=({cond})&order=id&limit=300"
-            for attempt in range(3):
-                try:
-                    page = http_json(url, headers)
-                    break
-                except Exception:
-                    if attempt == 2:
-                        raise
-                    time.sleep(3 * (attempt + 1))
-            out.extend(page)
-            if len(page) < 300:
-                break
-            last = str(page[-1]["id"])
+
+    def read(part: list[str]) -> list[dict]:
+        rows = _api_rows(base, headers, f"{query}&product_id=gte.{quote(part[0], safe='')}"
+                                        f"&product_id=lte.{quote(part[-1], safe='')}&limit={API_ROWS}")
+        if len(rows) < API_ROWS or len(part) == 1:
+            return rows
+        mid = len(part) // 2                       # 줄 수 한도에 닿았으면 잘렸을 수 있으니 반으로 나눠 다시
+        return read(part[:mid]) + read(part[mid:])
+
+    out: dict[str, list[dict]] = {}
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        for rows in ex.map(read, [ids[i:i + size] for i in range(0, len(ids), size)]):
+            for r in rows:
+                out.setdefault(r["product_id"], []).append(r)
+    return out
+
+
+def make_card(p: dict, offers: list[dict], days: list[dict], now: datetime) -> dict | None:
+    """상품 하나의 카드. DB의 product_cards 뷰와 같은 규칙·같은 모양 (지금 가격이 없는 상품은 None)."""
+    ofs = []
+    for o in offers:
+        t = checked_dt(o)
+        fresh = bool(o.get("in_stock") and not o.get("needs_review") and t and t > now - timedelta(hours=FRESH_H))
+        ofs.append({**{k: v for k, v in o.items() if k not in ("product_id", "needs_review")}, "is_fresh": fresh})
+    live = [o for o in ofs if o["is_fresh"]]
+    if not live:
+        return None
+    ofs.sort(key=lambda o: (not o["is_fresh"], o["base_price"]))
+    days = sorted(days, key=lambda r: r["day"])
+    ps = [r["best_price"] for r in days]
+    spark = [{k: v for k, v in (("d", r["day"]), ("p", r["best_price"]), ("v", r.get("vendor_item_id")),
+                                ("q", r.get("unit_qty"))) if v is not None} for r in days]
+    # 기록 시작일: 기록이 전부 30일 안이면 첫 기록일, 더 오래된 상품이면 처음 등록된 날
+    first = checked_dt({"checked_at": p.get("first_observed_at")})
+    first_day = first.astimezone(KST).strftime("%Y-%m-%d") if first else None
+    start = (now.astimezone(KST) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%d")
+    since = first_day if first_day and first_day <= start else (days[0]["day"] if days else first_day)
+    return {"id": p["id"], "title": p["title"], "category": p.get("category"), "image_url": p.get("image_url"), "note": p.get("note"),
+            "current_best": min(o["base_price"] for o in live), "last_checked": max(o["checked_at"] for o in live),
+            "days_observed": len(ps), "observed_since": since,
+            "window_min": min(ps) if ps else None, "window_max": max(ps) if ps else None,
+            "window_avg": int(sum(ps) / len(ps) + 0.5) if ps else None, "spark": spark or None, "offers": ofs}
+
+
+def fetch_cards(base: str, key: str) -> list[dict]:
+    """상품 카드를 읽는다.
+
+    DB의 product_cards 뷰는 몇 개만 달라고 해도 매번 모든 상품의 전체 기록을 다시 계산한다. 기록이 쌓이면서
+    한 번에 3초(공개 키 제한 시간)를 넘겨 500 오류가 나기 시작해(2026-12-25), 뷰 대신 상품·판매처·일별 가격을
+    상품 번호 구간으로 조금씩 읽어 여기서 합친다."""
+    from urllib.parse import quote
+    headers, now = _api_headers(key), datetime.now(timezone.utc)
+    products: list[dict] = []
+    while True:
+        after = f"&id=gt.{quote(products[-1]['id'], safe='')}" if products else ""
+        page = _api_rows(base, headers, "products?select=id,title,category,image_url,note,first_observed_at"
+                                        f"&is_active=is.true{after}&order=id&limit={API_ROWS}")
+        products += page
+        if len(page) < API_ROWS:
+            break
+    ids = [p["id"] for p in products]
+    offers = _by_product(base, headers, "offers?select=product_id,mall,base_price,aff_url,is_affiliate,in_stock,needs_review,"
+                                        "checked_at,vendor_item_id,title_seen,unit_qty", ids, 300)
+    ids = [i for i in ids if any(o.get("in_stock") for o in offers.get(i, []))]
+    start = (now.astimezone(KST) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%d")
+    days = _by_product(base, headers, "daily_best?select=product_id,day,best_price,vendor_item_id,unit_qty"
+                                      f"&day=gt.{start}", ids, 30)
+    out = [c for p in products if (c := make_card(p, offers.get(p["id"], []), days.get(p["id"], []), now))]
     out.sort(key=lambda c: str(c.get("last_checked") or ""), reverse=True)
     return out
 
