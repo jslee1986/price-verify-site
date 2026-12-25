@@ -165,6 +165,12 @@ const CONFIG = {
 const CAT_ALIAS = { '로켓프레시': '식품' };
 
 /* ---------- 방문 통계 (GA4) ---------- */
+// 텔레그램·카톡에 쓰는 짧은 주소(?t, ?k)를 애널리틱스가 읽는 출처 표시로 바꾼다 (GA를 부르기 전에)
+{
+  const m = /^\?([tk])(?:[=&]|$)/.exec(location.search);
+  if (m) history.replaceState(null, '', location.pathname + '?utm_source=' + (m[1] === 't' ? 'telegram' : 'kakao')
+    + '&utm_medium=social&utm_campaign=daily_drops' + location.hash);
+}
 if (/^G-[A-Z0-9]+$/.test(CONFIG.GA_ID)) {
   const s = document.createElement('script');
   s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + CONFIG.GA_ID;

@@ -1,0 +1,50 @@
+name: 텔레그램 자동 게시
+
+# 하루 한 번 텔레그램 채널에 '기록보다 내린 쿠팡·알리 상품'을 올린다.
+# 채널은 업리카에 연결하면 알아서 찾는다(연결 전에는 아무것도 안 올리고 끝남). 새 비밀키는 필요 없다.
+# PR에서는 올리지 않고 글만 만들어 본다(DRY_RUN).
+on:
+  schedule:
+    - cron: "22 20 * * *"   # 한국시각 05:22 — 새벽 실행은 08:40 글을 업리카에 예약해 둔다
+    - cron: "40 23 * * *"   # 한국시각 08:40 (예약 실행은 몇 시간 늦거나 빠질 수 있음)
+    - cron: "32 1 * * *"    # 한국시각 10:32 예비 실행 (이미 올렸으면 건너뜀)
+  workflow_run:
+    workflows: ["사이트 빌드·배포"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - "build/telegram_post.py"
+      - "build/threads_post.py"
+      - ".github/workflows/telegram.yml"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "글만 만들어 보고 올리지 않기"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-post
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: 글 만들고 올리기
+        env:
+          SUPABASE_URL: https://xccmyduakzegsgmtpxxv.supabase.co
+          SUPABASE_KEY: sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1
+          SITE_URL: ${{ vars.SITE_URL || 'https://pricedrop.kr' }}
+          UPLIKA_KEY: ${{ secrets.UPLIKA_KEY }}
+          DRY_RUN: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run)) && '1' || '0' }}
+        run: python build/telegram_post.py

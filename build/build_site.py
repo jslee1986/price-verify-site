@@ -34,6 +34,9 @@ KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
 MALL = "쿠팡"
 GA_ID = "G-94YKD1HWTY"
+# 텔레그램·카톡에 쓰는 짧은 주소(?t, ?k)를 애널리틱스가 읽는 출처 표시로 바꾼다 (index.html과 같은 규칙, GA를 부르기 전에 실행)
+SHORT_SRC_JS = (r"(function(){var m=/^\?([tk])(?:[=&]|$)/.exec(location.search);if(m)history.replaceState(null,'',location.pathname"
+                "+'?utm_source='+(m[1]==='t'?'telegram':'kakao')+'&utm_medium=social&utm_campaign=daily_drops'+location.hash);})();")
 MIN_PCT = 3            # 이보다 적게 내린 상품은 내린 상품으로 안 봄 (첫 화면과 같은 기준)
 MAX_PCT = 50
 MAX_SWING = 2
@@ -344,6 +347,7 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 <meta property="og:url" content="{e(canonical)}" />
 {extra}<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="{prefix}assets/page.css" />
+<script>{SHORT_SRC_JS}</script>
 <script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{GA_ID}');
 document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]');if(a)gtag('event','affiliate_click',{{mall:'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
@@ -500,7 +504,9 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
 {f'<section><h2>{e(cat)}에서 가격 내린 다른 상품</h2><div class="minis">{rel}</div></section>' if rel else ''}
 """
     root = "../" + ("../" if CUR.base else "")
-    return head(title, desc, canonical, root, json_ld(c, o, cat, canonical, site, stale), home="../", noindex=NOINDEX) + body + foot(root, updated)
+    pic = safe_url(c.get("image_url") or "")      # 텔레그램·카톡에 주소를 붙였을 때 미리보기에 뜨는 사진
+    og = f'<meta property="og:image" content="{e(pic)}" />\n' if pic != "#" else ""
+    return head(title, desc, canonical, root, og + json_ld(c, o, cat, canonical, site, stale), home="../", noindex=NOINDEX) + body + foot(root, updated)
 
 
 def category_page(cat: str, items: list, site: str, updated: str, has_drops: bool = True,
