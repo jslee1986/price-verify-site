@@ -134,13 +134,15 @@ def _by_product(base: str, headers: dict, query: str, ids: list[str], size: int)
     return out
 
 
+def is_live(o: dict, now: datetime) -> bool:
+    """'현재가'로 인정하는 오퍼: 재고 있고, 재확인 대상이 아니고, 36시간 안에 확인됨."""
+    t = checked_dt(o)
+    return bool(o.get("in_stock") and not o.get("needs_review") and t and t > now - timedelta(hours=FRESH_H))
+
+
 def make_card(p: dict, offers: list[dict], days: list[dict], now: datetime) -> dict | None:
     """상품 하나의 카드. DB의 product_cards 뷰와 같은 규칙·같은 모양 (지금 가격이 없는 상품은 None)."""
-    ofs = []
-    for o in offers:
-        t = checked_dt(o)
-        fresh = bool(o.get("in_stock") and not o.get("needs_review") and t and t > now - timedelta(hours=FRESH_H))
-        ofs.append({**{k: v for k, v in o.items() if k not in ("product_id", "needs_review")}, "is_fresh": fresh})
+    ofs = [{**{k: v for k, v in o.items() if k not in ("product_id", "needs_review")}, "is_fresh": is_live(o, now)} for o in offers]
     live = [o for o in ofs if o["is_fresh"]]
     if not live:
         return None
@@ -180,7 +182,7 @@ def fetch_cards(base: str, key: str) -> list[dict]:
     ids = [p["id"] for p in products]
     offers = _by_product(base, headers, "offers?select=product_id,mall,base_price,aff_url,is_affiliate,in_stock,needs_review,"
                                         "checked_at,vendor_item_id,title_seen,unit_qty", ids, 300)
-    ids = [i for i in ids if any(o.get("in_stock") for o in offers.get(i, []))]
+    ids = [i for i in ids if any(is_live(o, now) for o in offers.get(i, []))]     # 지금 가격이 있는 상품의 기록만 읽는다
     start = (now.astimezone(KST) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%d")
     days = _by_product(base, headers, "daily_best?select=product_id,day,best_price,vendor_item_id,unit_qty"
                                       f"&day=gt.{start}", ids, 30)
