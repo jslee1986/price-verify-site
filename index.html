@@ -27,15 +27,23 @@
   .logo{font-weight:800;font-size:16px;letter-spacing:-.02em}
   .logo b{color:var(--down)}
   .live{font-size:12.5px;color:var(--mute);white-space:nowrap}
-  .disclose{font-size:12px;color:var(--mute);padding:0 0 8px}
+  .wrap.disclose{font-size:12px;color:var(--mute);padding-bottom:8px}
   .demo-bar{background:var(--warn-soft);color:var(--warn);font-size:13px;text-align:center;padding:6px 12px;font-weight:700;display:none}
 
   .intro{padding-top:22px;padding-bottom:12px}
   h1{font-size:clamp(22px,3.2vw,30px);line-height:1.2;margin:0;letter-spacing:-.035em;font-weight:800;word-break:keep-all}
   .lead{font-size:14.5px;line-height:1.55;color:var(--sub);margin:8px 0 0;max-width:72ch;word-break:keep-all}
-  .malls{display:flex;gap:6px;padding-bottom:10px}
-  .malls a{font-size:13.5px;font-weight:700;text-decoration:none;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:5px 13px}
-  .malls a[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .wrap.malls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding-bottom:10px}
+  .malls nav{display:flex;gap:6px}
+  .malls nav a{font-size:13.5px;font-weight:700;text-decoration:none;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:5px 13px}
+  .malls nav a[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  /* 카톡방 버튼: 머리글에서는 알약 하나, 목록 끝에서는 설명을 붙인 칸 */
+  .kko{background:#fee500;color:#191919;font-size:13.5px;font-weight:700;text-decoration:none;white-space:nowrap;border-radius:999px;padding:6px 14px}
+  .kko:hover{background:#f2d900}
+  .kko-box{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;max-width:800px;margin:24px auto 0;padding:15px 16px;background:var(--card);border-radius:14px}
+  .kko-box p{flex:1 1 250px;margin:0;font-size:13.5px;color:var(--sub);word-break:keep-all}
+  .kko-box b{display:block;font-size:15.5px;letter-spacing:-.02em;color:var(--ink)}
+  .kko-box .kko{flex:0 1 auto;font-size:14.5px;text-align:center;border-radius:10px;padding:11px 18px}
   .summary{font-size:13.5px;line-height:1.6;color:var(--sub);background:var(--card);border-radius:12px;padding:10px 13px;margin:10px 0 0;max-width:72ch;word-break:keep-all}
   .summary b{color:var(--ink)}
   .claim{font-size:12px;color:var(--mute);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -141,6 +149,7 @@
     .pct{font-size:20px} .now{font-size:16px}
     .kinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px 10px;padding:0 12px}
     .kinds::-webkit-scrollbar{display:none}
+    .kko-box .kko{flex:1 1 100%}
   }
   @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 </style>
@@ -168,6 +177,7 @@
     <div class="kinds" id="kinds" role="group" aria-label="종류"></div>
     <div class="grid" id="cats"><p class="empty">가격 기록을 불러오는 중입니다.</p></div>
     <button class="morebtn" id="more" type="button" hidden>더 보기</button>
+    <!--KAKAO_BOX-->
     <footer>가격은 확인 시각 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. <a class="policy" href="about.html">사이트 소개</a> <button class="policy" data-policy>개인정보 처리방침</button></footer>
   </div>
 </main>
@@ -578,13 +588,16 @@ document.addEventListener('click', ev => {
   const on = sel => ev.target.closest(sel);
   const buy = on('a.btn[data-mall]');                      // 제휴 링크는 그대로 새 탭에서 열고 기록만
   if (buy) { track('affiliate_click', { mall: buy.dataset.mall, product_id: buy.dataset.pid, slot: buy.dataset.slot || '' }); return; }
+  const kko = on('a[data-kakao]');
+  if (kko) { track('kakao_join', { slot: kko.dataset.kakao }); return; }
   if (on('a') && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey)) return;   // 새 탭·새 창으로 열기는 브라우저에 맡김
   if (ev.target === sheet || on('[data-close]')) { closeBox(); return; }
   if (on('[data-policy]')) {
     openBox(`<h3>개인정보 처리방침</h3>
       <p>이 사이트는 회원가입이나 개인정보 입력을 받지 않습니다.</p>
       <p>방문 통계를 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키로 방문 페이지, 유입 경로, 기기 종류 같은 익명 통계를 수집하며, 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가기능으로 수집을 막을 수 있습니다.</p>
-      <p>'${esc(CONFIG.MALL_SHORT)}에서 보기'를 누르면 ${esc(CONFIG.MALL)} 제휴 링크로 이동하며, 이후 구매 정보는 ${esc(CONFIG.MALL)}의 정책에 따릅니다.</p>`);
+      <p>'${esc(CONFIG.MALL_SHORT)}에서 보기'를 누르면 ${esc(CONFIG.MALL)} 제휴 링크로 이동하며, 이후 구매 정보는 ${esc(CONFIG.MALL)}의 정책에 따릅니다.</p>
+      <p>'카톡으로 매일 받기'를 누르면 카카오톡 오픈채팅방으로 이동하며, 참여할 때 고른 프로필은 방에 있는 사람에게 보입니다.</p>`);
     return;
   }
   const tab = on('[data-tab]');

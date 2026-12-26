@@ -4,6 +4,7 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -143,6 +144,27 @@ class Nav(unittest.TestCase):
         self.assertNotIn("c/travel.html", p)
         self.assertIn('"position": 2, "name": "예전 상품"', p)
         self.assertIn("c/kitchen.html", self.page("p/cp-1.html"))
+
+    KAKAO = {"index.html": ["top", "list"], "ali/index.html": ["top", "list"], "p/cp-1.html": ["product"], "ali/p/ali-100.html": ["product"],
+             "c/kitchen.html": ["category"], "ali/c/electronics.html": ["category"], "ali/b/ttartisan.html": ["category"]}
+
+    def test_kakao_button_on_every_kind_of_page(self):
+        self.assertRegex(b.KAKAO_ROOM, r"^https://open\.kakao\.com/o/\w+$")
+        for path, slots in self.KAKAO.items():
+            p = self.page(path)
+            self.assertEqual(re.findall(r'class="kko" href="(.*?)" target="_blank" rel="nofollow noopener" data-kakao="(\w+)"', p),
+                             [(b.KAKAO_ROOM, s) for s in slots], path)
+            self.assertIn("kakao_join", p)                                            # 누른 횟수가 애널리틱스에 남는다
+        # 카테고리 페이지에서는 '오늘 내린 상품' 바로 뒤, 나머지 목록 앞
+        p = self.page("ali/c/electronics.html")
+        self.assertLess(p.index('id="s1"'), p.index('class="kko-box"'))
+        self.assertLess(p.index('class="kko-box"'), p.index('id="s2"'))
+
+    def test_kakao_button_can_be_turned_off(self):
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.object(b, "KAKAO_ROOM", ""):
+            b.build(json.loads(json.dumps(CARDS)), {}, "https://example.com", Path(d) / "s", {}, RATE)
+            for path in self.KAKAO:
+                self.assertNotIn('class="kko', (Path(d) / "s" / path).read_text(encoding="utf-8"), path)
 
     def test_about_page_leads_home(self):
         self.assertIn('<a class="logo" href="./">', self.page("about.html"))
