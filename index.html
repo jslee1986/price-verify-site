@@ -96,6 +96,7 @@
   .sheet{position:fixed;inset:0;background:rgba(27,36,51,.5);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
   .sheet.open{display:flex}
   .panel{background:#fff;border-radius:16px;max-width:460px;width:100%;padding:16px;display:flex;flex-direction:column;gap:11px;max-height:90vh;overflow:auto;overscroll-behavior:contain}
+  .panel:focus{outline:none}
   .panel>*{flex:0 0 auto}          /* 내용이 길 때 칸이 찌그러지지 않고 스크롤되게 */
   .panel h3{margin:0;font-size:16px;line-height:1.4}
   .panel .x{position:sticky;top:-6px;z-index:2;align-self:flex-end;width:34px;height:34px;margin:-6px -6px -39px 0;background:#fff;border:0;border-radius:50%;font-size:22px;cursor:pointer;color:var(--sub);line-height:1}
