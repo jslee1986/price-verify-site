@@ -66,6 +66,7 @@ ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
            sitemap_products=120, min_cards=30)
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
 INDEXNOW_KEY = "98b58e7b6d7a30e15cd530845274333c"   # 공개 키(비밀 아님): 루트의 <키>.txt 로 소유 확인 (build/indexnow.py)
+OG_CARD = "og-card.png"
 ALI_MIN_DAYS = 3       # 알리 기록이 이만큼 쌓이기 전에는 알리 구역을 검색에 내보내지 않음(noindex)
 
 # 카테고리 주소용 영문 이름 (모르는 카테고리는 해시로)
@@ -428,6 +429,12 @@ document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-
 """
 
 
+def og_card(site: str) -> str:
+    """카톡·텔레그램·쓰레드에 주소를 붙였을 때 뜨는 그림. 카톡은 그림 주소로 저장해 두므로 그림을 바꾸면 파일 이름도 바꾼다."""
+    return (f'<meta property="og:image" content="{e(site)}/{OG_CARD}" />\n'
+            '<meta property="og:image:width" content="1200" />\n<meta property="og:image:height" content="630" />\n')
+
+
 def foot(prefix: str, updated: str) -> str:
     return f"""</main>
 <footer class="wrap">가격은 {e(updated)} 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. <a href="{prefix}about.html">사이트 소개</a> · <a href="{prefix}privacy.html">개인정보 처리방침</a></footer>
@@ -574,7 +581,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
 """
     root = "../" + ("../" if CUR.base else "")
     pic = safe_url(c.get("image_url") or "")      # 텔레그램·카톡에 주소를 붙였을 때 미리보기에 뜨는 사진
-    og = f'<meta property="og:image" content="{e(pic)}" />\n' if pic != "#" else ""
+    og = f'<meta property="og:image" content="{e(pic)}" />\n' if pic != "#" else og_card(site)
     return head(title, desc, canonical, root, og + json_ld(c, o, cat, canonical, site, stale), home="../", noindex=NOINDEX) + body + foot(root, updated)
 
 
@@ -595,7 +602,7 @@ def category_page(cat: str, items: list, site: str, updated: str, has_drops: boo
 <div class="minis grid">{cards}</div>
 """
     root = "../" + ("../" if CUR.base else "")
-    return head(title, desc, canonical, root, home="../", noindex=NOINDEX) + body + foot(root, updated)
+    return head(title, desc, canonical, root, og_card(site), home="../", noindex=NOINDEX) + body + foot(root, updated)
 
 
 def claim_html(c: dict, cur) -> str:
@@ -662,7 +669,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
         shutil.rmtree(out)
     out.mkdir(parents=True)
     (out / "assets").mkdir()
-    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", INDEXNOW_KEY + ".txt"):
+    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", OG_CARD, INDEXNOW_KEY + ".txt"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
     shutil.copy2(ROOT / "build" / "page.css", out / "assets" / "page.css")
@@ -692,10 +699,10 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     updated = now.strftime("%Y-%m-%d %H:%M (한국 시간)")
     (out / "about.html").write_text(head("사이트 소개: 쿠팡 가격을 기록하는 방법 | PRICE VERIFY",
                                          "PRICE VERIFY가 쿠팡 가격을 기록하고 가격 하락을 판단하는 방법, 알아 두실 점과 운영 방식을 설명합니다.",
-                                         f"{site}/about.html", "") + ABOUT + foot("", updated), encoding="utf-8")
+                                         f"{site}/about.html", "", og_card(site)) + ABOUT + foot("", updated), encoding="utf-8")
     urls.append((f"{site}/about.html", today))
     (out / "privacy.html").write_text(head("개인정보 처리방침 | PRICE VERIFY", "PRICE VERIFY 개인정보 처리방침",
-                                           f"{site}/privacy.html", "") + PRIVACY + foot("", updated), encoding="utf-8")
+                                           f"{site}/privacy.html", "", og_card(site)) + PRIVACY + foot("", updated), encoding="utf-8")
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     sm += [f"<url><loc>{e(u)}</loc><lastmod>{d}</lastmod></url>" for u, d in urls]
     sm.append("</urlset>")
@@ -729,7 +736,7 @@ def hub_summary(entries: list, by_cat: dict) -> str:
     return f'<p class="summary">{text}</p>'
 
 
-def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str = "") -> str:
+def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str) -> str:
     """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동을 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
@@ -755,9 +762,13 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str = "") -
             s = s.replace(a, b)
         if NOINDEX:
             s = s.replace('<meta name="viewport"', '<meta name="robots" content="noindex,follow" />\n<meta name="viewport"', 1)
-    if url:      # 쓰레드·텔레그램·카톡 표시가 붙은 주소(?utm_…, ?t, ?k)로 들어와도 검색엔진이 첫 화면 하나로 보게 한다
-        s = s.replace("</title>\n", f'</title>\n<link rel="canonical" href="{e(url)}" />\n', 1)
-    return s
+    # 대표 주소: 쓰레드·텔레그램·카톡 표시가 붙은 주소(?utm_…, ?t, ?k)로 들어와도 검색엔진이 첫 화면 하나로 보게 한다
+    # 링크 카드: og:url은 일부러 뺀다. 카톡은 og:url이 붙인 주소(?k)와 다르면 그 주소를 따로 읽어 카드가 안 뜰 수 있다
+    title, desc = re.search(r"<title>(.*?)</title>", s)[1], re.search(r'<meta name="description" content="(.*?)"', s)[1]
+    tags = (f'<link rel="canonical" href="{e(url)}" />\n<meta property="og:type" content="website" />\n'
+            f'<meta property="og:title" content="{title}" />\n<meta property="og:description" content="{desc}" />\n{og_card(site)}')
+    assert "</title>\n" in s
+    return s.replace("</title>\n", "</title>\n" + tags, 1)
 
 
 def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, now: datetime, nav: bool) -> tuple[dict, list]:
@@ -836,7 +847,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             urls.append((f"{surl}b/{page_id(slug)}.html", today))
             brands += 1
 
-    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl), encoding="utf-8")
+    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl, site), encoding="utf-8")
     (base / "data" / "cards.json").write_text(json.dumps(
         # 첫 화면은 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
         {"generated_at": now.isoformat(), "tracked": len(fresh),
