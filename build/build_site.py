@@ -72,6 +72,8 @@ ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
            sitemap_products=120, min_cards=30)
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
 RATE = dict(customs.DEFAULT)   # 관세청 과세환율 (build()가 바꿈). 알리 상품의 관부가세 예상에 쓴다
+# 매일 아침 '오늘 내린 목록'을 알리는 카톡 오픈채팅방 (운영자가 방장, 관리자만 말하는 방). 비워 두면 카톡 버튼이 모두 사라진다
+KAKAO_ROOM = "https://open.kakao.com/o/gOkRp52i"
 INDEXNOW_KEY = "98b58e7b6d7a30e15cd530845274333c"   # 공개 키(비밀 아님): 루트의 <키>.txt 로 소유 확인 (build/indexnow.py)
 OG_CARD = "og-card.png"
 ALI_MIN_DAYS = 3       # 알리 기록이 이만큼 쌓이기 전에는 알리 구역을 검색에 내보내지 않음(noindex)
@@ -494,7 +496,7 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 <script>{SHORT_SRC_JS}</script>
 <script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{GA_ID}');
-document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]');if(a)gtag('event','affiliate_click',{{mall:'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
+document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]'),k=ev.target.closest('a[data-kakao]');if(k)gtag('event','kakao_join',{{slot:k.dataset.kakao}});if(a)gtag('event','affiliate_click',{{mall:'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
 </head>
 <body>
 <header><div class="wrap top"><a class="logo" href="{prefix or './'}">PRICE <b>VERIFY</b></a><a class="home" href="{home}">{CUR.short} 가격 내린 상품</a></div>
@@ -515,6 +517,21 @@ def foot(prefix: str, updated: str) -> str:
 </body>
 </html>
 """
+
+
+def kakao_link(slot: str) -> str:
+    """카톡방으로 가는 버튼. slot = 누른 자리 (애널리틱스의 kakao_join에 남는다)."""
+    if not KAKAO_ROOM:
+        return ""
+    return f'<a class="kko" href="{e(KAKAO_ROOM)}" target="_blank" rel="nofollow noopener" data-kakao="{slot}">카톡으로 매일 받기</a>'
+
+
+def kakao_box(slot: str) -> str:
+    """버튼에 한 줄 설명을 붙인 칸. 카톡방 소개글에 적힌 약속(하루 한 번, 오전, 대화 없음)만 쓴다."""
+    if not KAKAO_ROOM:
+        return ""
+    return ('<aside class="kko-box"><p><b>매일 들어오기 번거로우면</b>그날 내린 쿠팡·알리 상품 목록 링크를 오전에 한 번만 보내드려요. '
+            f'대화 없이 보기만 하는 방이에요.</p>{kakao_link(slot)}</aside>')
 
 
 def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
@@ -658,6 +675,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     <tr><th>기록 시작</th><td>{e(c.get('observed_since') or '-')}</td></tr>
   </table>
 </section>
+{kakao_box('product')}
 <section>
   <h2>날짜별 가격 기록</h2>
   <table class="hist">{rows}</table>
@@ -676,11 +694,11 @@ def cards_grid(items: list, prefix: str) -> str:
     return f'<div class="minis grid">{"".join(mini_card(x[0], x[1], x[2], prefix) for x in items)}</div>'
 
 
-def sections(groups: list, prefix: str) -> str:
-    """묶음마다 제목을 달고, 둘 이상이면 맨 위에 바로 가기를 둔다. groups: [(이름, 목록)]"""
+def sections(groups: list, prefix: str, after_first: str = "") -> str:
+    """묶음마다 제목을 달고, 둘 이상이면 맨 위에 바로 가기를 둔다. groups: [(이름, 목록)], after_first = 첫 묶음 바로 뒤에 넣을 칸"""
     jump = "".join(f'<a href="#s{i}">{e(k)} <span>{len(v):,}</span></a>' for i, (k, v) in enumerate(groups, 1))
     return (f'<nav class="jump" aria-label="바로 가기">{jump}</nav>\n' if len(groups) > 1 else "") + "\n".join(
-        f'<h2 id="s{i}">{e(k)} <span>{len(v):,}개</span></h2>\n{cards_grid(v, prefix)}' for i, (k, v) in enumerate(groups, 1))
+        f'<h2 id="s{i}">{e(k)} <span>{len(v):,}개</span></h2>\n{cards_grid(v, prefix)}{after_first if i == 1 else ""}' for i, (k, v) in enumerate(groups, 1))
 
 
 def category_page(cat: str, drops: list, rest: list, site: str, updated: str, slug: str | None = None, kind: str = "c") -> str:
@@ -702,7 +720,7 @@ def category_page(cat: str, drops: list, rest: list, site: str, updated: str, sl
     body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › {e(cat)}</nav>
 <h1>{e(word)}</h1>
 <p class="lead">{lead}</p>
-{sections(groups, '../')}
+{sections(groups, '../', kakao_box('category'))}
 """
     root = "../" + ("../" if CUR.base else "")
     return head(title, desc, canonical, root, og_card(site), home="../", noindex=NOINDEX) + body + foot(root, updated)
@@ -763,6 +781,8 @@ PRIVACY = """<h1>개인정보 처리방침</h1>
 <p>사이트 개선을 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키를 이용해 방문한 페이지, 유입 경로, 기기 종류 같은 통계를 수집하며 개인을 식별하는 정보는 받지 않습니다. 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가 기능(https://tools.google.com/dlpage/gaoptout)으로 수집을 막을 수 있습니다.</p>
 <h2>제휴 링크</h2>
 <p>'쿠팡에서 보기' 버튼은 쿠팡 파트너스 링크입니다. 링크를 누른 뒤 쿠팡에서 일어나는 일은 쿠팡의 개인정보 처리방침을 따르며, 이 사이트는 구매 정보를 받지 않습니다.</p>
+<h2>카톡방</h2>
+<p>'카톡으로 매일 받기' 버튼을 누르면 카카오톡 오픈채팅방으로 이동합니다. 참여는 카카오톡에서 이루어지며 카카오의 개인정보 처리방침을 따릅니다. 참여할 때 고른 프로필은 방에 있는 사람에게 보입니다.</p>
 <h2>문의</h2>
 <p>사이트 관련 문의는 사이트 운영자에게 연락해 주세요.</p>
 """
@@ -836,8 +856,9 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
 
 def section_nav(active: str, root: str) -> str:
     links = [("coupang", "쿠팡", root or "./"), ("ali", "알리익스프레스", root + "ali/")]
-    return ('<nav class="wrap malls" aria-label="쇼핑몰">' + "".join(
-        f'<a href="{href}"{" aria-current=\"page\"" if key == active else ""}>{label}</a>' for key, label, href in links) + "</nav>")
+    return ('<div class="wrap malls"><nav aria-label="쇼핑몰">' + "".join(
+        f'<a href="{href}"{" aria-current=\"page\"" if key == active else ""}>{label}</a>' for key, label, href in links)
+            + f"</nav>{kakao_link('top')}</div>")
 
 
 def hub_summary(entries: list, by_cat: dict) -> str:
@@ -884,7 +905,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
     """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭을 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
-    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat))
+    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat)).replace("<!--KAKAO_BOX-->", kakao_box("list"))
     s = s.replace("<!--CAT_TABS-->", hub_tabs(cats)).replace("<!--CAT_DATA-->", hub_data(cats))
     if CUR is ALI:
         reps = [
