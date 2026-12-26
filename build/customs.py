@@ -3,7 +3,8 @@
 기준 (2026-12-26 공식 화면에서 확인)
 - 면세: 내가 쓰려고 산 물건값이 미화 150달러 이하(미국에서 특송으로 보내는 것은 200달러). 넘으면 '넘은 만큼'이 아니라
   전체 금액에 세금이 붙는다. — 관세청 해외직구물품 예상세액 조회 (RATE_URL)
-- 환율: 관세청 과세환율. 일요일마다 바뀌고 위 화면에 그날 값이 들어 있어, 사이트를 만들 때마다 읽는다.
+- 환율: 관세청 과세환율. 지난주 평일 환율의 평균으로 정해져 일요일마다 바뀐다. 위 화면에 그날 값이 들어 있어 사이트를
+  만들 때마다 읽고, 관세청 화면이 안 열리면(가끔 그렇다) 같은 주에 읽어 둔 값 → 지난주 평균 환율(유럽중앙은행) 순으로 쓴다.
 - 계산: 관세 = 과세가격 × 관세율, 부가세 = (과세가격 + 관세) × 10%. 과세가격 = 물건값 + 한국까지 오는 배송비.
 - 관세율: 관세법령정보포털(CLIP) 2026년 관세율표. 기본세율과 WTO 협정세율 중 낮은 쪽이 붙는다.
   0%  컴퓨터·태블릿·키보드(8471) 램(8473.30) 저장장치(8471.70·8523) 휴대폰·공유기(8517) 이어폰·스피커·앰프(8518)
@@ -15,13 +16,16 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 RATE_URL = "https://www.customs.go.kr/kcs/ad/tax/BuyTaxCalculation.do"
+AVG_URL = "https://api.frankfurter.dev/v1/{0}..{1}?base=USD&symbols=KRW"
+UA = {"User-Agent": "Mozilla/5.0 (compatible; pricedrop.kr; +https://pricedrop.kr/about.html)", "Accept-Language": "ko"}
 KST = timezone(timedelta(hours=9))
-DEFAULT = {"usd": 1337.88, "date": "2026-12-26"}   # 화면을 못 읽고 이전 값도 없을 때만 쓴다
+DEFAULT = {"usd": 1337.88, "date": "2026-12-26", "src": "customs"}   # 아무 데서도 못 읽었을 때만 쓴다
 LIMIT_USD, LIMIT_USD_US = 150, 200
 EDGE = 0.03          # 기준 금액 위아래 3%는 통관하는 주의 환율에 따라 갈릴 수 있어 '경계'로 본다
 
@@ -36,24 +40,48 @@ def parse_rate(page: str) -> float | None:
     return v if 800 <= v <= 2500 else None
 
 
-def load_rate(prev: dict | None = None) -> dict:
-    """관세청 화면의 오늘 과세환율. 못 읽으면 지난번에 읽어 둔 값, 그것도 없으면 기본값."""
+def _get(url: str, wait: int) -> str:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=wait) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def week_start(d: date) -> date:
+    """과세환율이 바뀌는 일요일."""
+    return d - timedelta(days=(d.weekday() + 1) % 7)
+
+
+def valid(r) -> dict | None:
     try:
-        req = urllib.request.Request(RATE_URL, headers={
-            "User-Agent": "Mozilla/5.0 (compatible; pricedrop.kr; +https://pricedrop.kr/about.html)", "Accept-Language": "ko"})
-        with urllib.request.urlopen(req, timeout=25) as r:
-            v = parse_rate(r.read().decode("utf-8", "replace"))
-        if v:
-            return {"usd": v, "date": datetime.now(KST).strftime("%Y-%m-%d")}
-        print("관세청 환율: 화면은 열렸지만 값을 못 찾음")
-    except Exception as ex:  # noqa: BLE001  환율을 못 읽었다고 사이트를 안 만들 수는 없다
-        print("관세청 환율 읽기 실패:", type(ex).__name__, str(ex)[:100])
-    try:
-        if prev and 800 <= float(prev["usd"]) <= 2500 and date.fromisoformat(prev["date"]):
-            return {"usd": float(prev["usd"]), "date": prev["date"]}
+        date.fromisoformat(r["date"])
+        return {"usd": float(r["usd"]), "date": r["date"], "src": r.get("src") or "customs"} if 800 <= float(r["usd"]) <= 2500 else None
     except (KeyError, TypeError, ValueError):
-        pass
-    return dict(DEFAULT)
+        return None
+
+
+def load_rate(prev: dict | None = None, today: date | None = None, get=_get) -> dict:
+    """{"usd": 1달러가 몇 원, "date": 읽은 날, "src": customs(관세청) / avg(지난주 평균)}"""
+    today = today or datetime.now(KST).date()
+    prev = valid(prev)
+    for wait in (12, 20):
+        try:
+            v = parse_rate(get(RATE_URL, wait))
+            if v:
+                return {"usd": v, "date": today.isoformat(), "src": "customs"}
+            print("관세청 환율: 화면은 열렸지만 값을 못 찾음")
+            break
+        except Exception as ex:  # noqa: BLE001  환율을 못 읽었다고 사이트를 안 만들 수는 없다
+            print("관세청 환율 읽기 실패:", type(ex).__name__, str(ex)[:100])
+    week = week_start(today)
+    if prev and prev["src"] == "customs" and week_start(date.fromisoformat(prev["date"])) == week:
+        return prev                                    # 같은 주에는 값이 바뀌지 않는다
+    try:
+        days = json.loads(get(AVG_URL.format(week - timedelta(days=6), week - timedelta(days=2)), 15))["rates"].values()
+        v = round(sum(d["KRW"] for d in days) / len(days), 2)
+        if 800 <= v <= 2500:
+            return {"usd": v, "date": today.isoformat(), "src": "avg"}
+    except Exception as ex:  # noqa: BLE001
+        print("지난주 평균 환율 읽기 실패:", type(ex).__name__, str(ex)[:100])
+    return prev or dict(DEFAULT)
 
 
 # ---------------------------------------------------------------- 관세율
@@ -63,13 +91,14 @@ ZERO_SUBS = {"미니 PC", "노트북", "태블릿", "이동 전화", "중고 및
 # 이름을 봐야 갈리는 분류: (0%인 것, 8%인 것). 어느 쪽도 아니면 0~8%로 폭을 보여 준다
 BY_TITLE = {
     "컴퓨터 부품": (r"노트북 램|\bRAM\b|메모리|DDR\d|SSD|CPU|프로세서|그래픽|메인보드|마더보드", r"쿨러|케이스"),
-    "컴퓨터 주변 장치": (r"키보드|keychron|키크론|마우스|웹캠|도킹|타블렛", r"모니터\s?암|거치대|스탠드|키캡"),
+    "컴퓨터 주변 장치": (r"키보드|keychron|키크론|마우스|웹캠|도킹|타블렛", r"모니터\s?암|거치대|스탠드"),
     "게임 및 액세서리": (r"게임|콘솔|컨트롤러|조이스틱|게임패드", r"케이스|거치대"),
     "자동차 전자 제품": (r"블랙박스|대시\s?캠|대쉬\s?캠|dash\s?cam", r"공기|점프|인버터|청소기"),
     "영상 감시": (r"카메라|CCTV", r"거치대|브래킷"),
     "사진기 & 사진": (r"액션\s?캠|액션\s?카메라|웹캠|디지털\s?카메라", r"렌즈|조명|라이트|\bLED\b|짐벌|스태빌라이저|삼각대|배터리"),
 }
 AUDIO_SUBS = {"휴대용 오디오 & 영상", "홈 오디오 & 비디오 장비"}
+AUDIO_MAIN = re.compile(r"플레이어|파워\s?앰프|스피커", re.I)     # 이름 앞부분에 있으면 DAC가 들어 있어도 재생기·앰프·스피커
 AUDIO_MIXED = re.compile(r"DAC|디코더|인터페이스|사운드\s?카드|스트리머|프로젝터", re.I)
 AUDIO_ZERO = re.compile(r"이어폰|헤드폰|헤드셋|IEM|인이어|스피커|사운드바|앰프|\bAMP\b|증폭기|플레이어|마이크", re.I)
 
@@ -82,7 +111,7 @@ def duty(category: str, sub: str, title: str) -> tuple[int, int]:
     if sub in ZERO_SUBS:
         return 0, 0
     if sub in AUDIO_SUBS:
-        if AUDIO_MIXED.search(title):
+        if AUDIO_MIXED.search(title) and not AUDIO_MAIN.search(title[:45]):
             return 0, 8
         return (0, 0) if AUDIO_ZERO.search(title) else (0, 8)
     if sub in BY_TITLE:
@@ -170,7 +199,8 @@ def card_text(t: dict | None) -> str:
 
 def rate_note(rate: dict) -> str:
     d = date.fromisoformat(rate["date"])
-    return f"관세청 환율 1달러 {rate['usd']:,.2f}원({d.month}/{d.day})"
+    who = "관세청 환율" if rate.get("src", "customs") == "customs" else "지난주 평균 환율"
+    return f"{who} 1달러 {rate['usd']:,.2f}원({d.month}/{d.day})"
 
 
 def parts_text(t: dict) -> str:

@@ -1,7 +1,8 @@
 """관부가세 계산 확인: python -m unittest build/test_customs.py (네트워크 안 씀)"""
-import unittest
-from pathlib import Path
 import sys
+import unittest
+from datetime import date
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import customs as cu  # noqa: E402
@@ -47,7 +48,9 @@ class Customs(unittest.TestCase):
             ((0, 0), "휴대용 오디오 & 영상", "MOONDROP 이어폰"), ((0, 8), "휴대용 오디오 & 영상", "TOPPING 데스크탑 DAC"),
             ((0, 8), "휴대용 오디오 & 영상", "오디오 인터페이스 2입력"), ((0, 0), "홈 오디오 & 비디오 장비", "파워 앰프 140W"),
             ((8, 8), "사진기 & 사진", "ZHIYUN 카메라 짐벌"), ((0, 0), "자동차 전자 제품", "70mai 대시캠 T800"),
-            ((0, 0), "컴퓨터 부품", "Netac DDR4 메모리 32GB"), ((0, 0), "컴퓨터 주변 장치", "Keychron K2 HE"),
+            ((0, 0), "컴퓨터 부품", "Netac DDR4 메모리 32GB"), ((0, 0), "컴퓨터 주변 장치", "Keychron K2 HE 키보드 PBT 키캡"),
+            ((0, 0), "휴대용 오디오 & 영상", "FiiO M21 안드로이드 음악 플레이어 DAC 내장"), ((0, 0), "홈 오디오 & 비디오 장비", "SMSL AL400 파워 앰프 DAC 칩"),
+            ((0, 8), "휴대용 오디오 & 영상", "포시 오디오 K7 헤드폰 앰프, 플래너형 헤드폰, 하이파이 DAC"),
             ((0, 0), "게임 및 액세서리", "RG 476H 레트로 게임 콘솔")):
             self.assertEqual(cu.duty("가전·전자기기", sub, title), want, title)
         self.assertEqual(cu.duty("스포츠·레저", "자전거", "시마노 구동계"), (8, 8))
@@ -56,6 +59,29 @@ class Customs(unittest.TestCase):
         self.assertEqual(cu.parse_rate('xList["KRW"] = "1.0"; xList["USD"] = "1337.88";'), 1337.88)
         self.assertIsNone(cu.parse_rate("점검 중입니다"))
         self.assertIsNone(cu.parse_rate('xList["USD"] = "0"'))
+
+    def test_rate_falls_back_step_by_step(self):
+        page = 'xList["USD"] = "1340.5";'
+        avg = '{"rates": {"2026-12-21": {"KRW": 1330}, "2026-12-22": {"KRW": 1340}}}'
+        asked = []
+
+        def get(url, wait, customs=None, market=None):
+            asked.append(url)
+            body = customs if "customs.go.kr" in url else market
+            if body is None:
+                raise TimeoutError("timed out")
+            return body
+        day = date(2026, 12, 29)                                       # 화요일. 그 주는 12/27(일)부터
+        self.assertEqual(cu.load_rate(None, day, lambda u, w: get(u, w, customs=page)), {"usd": 1340.5, "date": "2026-12-29", "src": "customs"})
+        same_week = {"usd": 1335.0, "date": "2026-12-27", "src": "customs"}
+        self.assertEqual(cu.load_rate(same_week, day, lambda u, w: get(u, w, market=avg)), same_week)
+        old = {"usd": 1300.0, "date": "2026-12-26", "src": "customs"}   # 지난주 값
+        asked.clear()
+        self.assertEqual(cu.load_rate(old, day, lambda u, w: get(u, w, market=avg)), {"usd": 1335.0, "date": "2026-12-29", "src": "avg"})
+        self.assertTrue(asked[-1].endswith("2026-12-21..2026-12-25?base=USD&symbols=KRW"))
+        self.assertEqual(cu.load_rate(old, day, get), old)
+        self.assertEqual(cu.load_rate({"usd": "x"}, day, get), cu.DEFAULT)
+        self.assertIn("지난주 평균 환율", cu.rate_note({"usd": 1335.0, "date": "2026-12-29", "src": "avg"}))
 
 
 if __name__ == "__main__":
