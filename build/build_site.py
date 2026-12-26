@@ -67,6 +67,8 @@ ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
 INDEXNOW_KEY = "98b58e7b6d7a30e15cd530845274333c"   # 공개 키(비밀 아님): 루트의 <키>.txt 로 소유 확인 (build/indexnow.py)
 OG_CARD = "og-card.png"
+BLOG = "https://todaykkultem.blogspot.com"        # 오늘의 추천꿀템 (같은 운영자의 상품 소개 블로그)
+BLOG_POSTS: dict[str, tuple[str, str]] = {}       # 상품 번호 → (글 주소, 글 제목). main에서 채운다
 ALI_MIN_DAYS = 3       # 알리 기록이 이만큼 쌓이기 전에는 알리 구역을 검색에 내보내지 않음(noindex)
 
 # 카테고리 주소용 영문 이름 (모르는 카테고리는 해시로)
@@ -575,10 +577,15 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
   <h2>날짜별 가격 기록</h2>
   <table class="hist">{rows}</table>
   <p class="small">하루에 여러 번 확인한 날은 그날 가장 낮은 가격을 적었습니다. 판매처가 적은 정가가 아니라 직접 기록한 가격입니다.{' 옵션(색상·구성)이 바뀐 날은 다른 물건이라 따로 셉니다.' if CUR is ALI else ''}</p>
+  <!--blog-->
 </section>
 {faq_html(c, cur, stale)}
 {f'<section><h2>{e(cat)}에서 가격 내린 다른 상품</h2><div class="minis">{rel}</div></section>' if rel else ''}
 """
+    if str(c["id"]) in BLOG_POSTS:
+        purl, ptitle = BLOG_POSTS[str(c["id"])]
+        body = body.replace("<!--blog-->", f'<p class="blog">이 상품을 소개한 글: <a href="{e(purl)}">{e(ptitle)}</a></p>', 1)
+    body = body.replace("  <!--blog-->\n", "", 1)
     root = "../" + ("../" if CUR.base else "")
     pic = safe_url(c.get("image_url") or "")      # 텔레그램·카톡에 주소를 붙였을 때 미리보기에 뜨는 사진
     og = f'<meta property="og:image" content="{e(pic)}" />\n' if pic != "#" else og_card(site)
@@ -860,6 +867,29 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
     return st, urls
 
 
+def blog_posts_from(feed: dict) -> dict[str, tuple[str, str]]:
+    """블로그 피드에서 상품별 소개 글을 찾는다. 글 본문에 있는 우리 상품 페이지 주소로 짝을 맞춘다."""
+    out: dict[str, tuple[str, str]] = {}
+    for en in (feed.get("feed") or {}).get("entry") or []:
+        url = next((x.get("href") or "" for x in en.get("link") or [] if x.get("rel") == "alternate"), "").replace("http://", "https://", 1)
+        title = ((en.get("title") or {}).get("$t") or "").strip()
+        m = re.search(r"pricedrop\.kr/p/(cp-[\w-]+)\.html", (en.get("content") or {}).get("$t") or "")
+        if m and title and url.startswith(BLOG + "/"):
+            out.setdefault(m[1], (url, title))          # 피드는 최신 글이 먼저라 처음 것이 최신
+    return out
+
+
+def fetch_blog_posts() -> dict[str, tuple[str, str]]:
+    """못 읽으면 소개 글 링크만 빠지고 사이트는 그대로 만든다."""
+    try:
+        posts = blog_posts_from(http_json(f"{BLOG}/feeds/posts/default?alt=json&max-results=150", timeout=20))
+    except Exception as ex:  # noqa: BLE001
+        print(f"블로그 글 목록을 읽지 못함: {str(ex)[:200]}")
+        return {}
+    print(f"블로그 소개 글 {len(posts)}개를 상품 페이지에 연결")
+    return posts
+
+
 def main() -> int:
     site = (os.environ.get("SITE_URL") or "https://jslee1986.github.io/price-verify-site").rstrip("/")
     out = Path(os.environ.get("OUT_DIR") or ROOT / "_site")
@@ -870,6 +900,7 @@ def main() -> int:
         cards = fetch_cards(os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_KEY"])
         archive = fetch_archive(os.environ.get("ARCHIVE_URL") or f"{site}/data/archive.json")
         ali_archive = fetch_archive(f"{site}/ali/data/archive.json")
+        BLOG_POSTS.update(fetch_blog_posts())
     if sum(1 for c in cards if coupang_offer(c)) < 100 and not os.environ.get("INPUT_JSON"):
         # 데이터가 비정상적으로 적으면 배포하지 않음 (빈 사이트가 올라가는 것 방지)
         print(f"상품이 {len(cards)}개뿐이라 빌드를 멈춥니다.")
