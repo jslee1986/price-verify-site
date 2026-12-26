@@ -1,0 +1,62 @@
+"""관부가세 계산 확인: python -m unittest build/test_customs.py (네트워크 안 씀)"""
+import unittest
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import customs as cu  # noqa: E402
+
+RATE = {"usd": 1337.88, "date": "2026-12-26"}
+
+
+def est(price, sub="", title="", cat="가전·전자기기", **k):
+    return cu.estimate(price, RATE, category=cat, sub=sub, title=title, **k)
+
+
+class Customs(unittest.TestCase):
+    def test_same_as_customs_office_page(self):
+        # 관세청 예상세액 조회 화면에서 300,000원으로 확인한 값: 8% → 56,400원, 0% → 30,000원, 13% → 72,900원
+        lens = est(300000, "사진기 & 사진", "풀프레임 카메라 렌즈")
+        self.assertEqual((lens["duty"], lens["vat"], lens["total"]), (24000, 32400, 356400))
+        self.assertEqual(est(300000, "노트북", "노트북")["total"], 330000)
+        self.assertEqual(est(300000, "어린이 의류", "패딩", cat="유아·아동")["total"], 372900)
+        self.assertEqual(cu.limit_won(RATE), "200,682원")
+
+    def test_free_edge_tax_by_price(self):
+        self.assertEqual([est(p, "이동 전화", "폰")["s"] for p in (24300, 194000, 199000, 206000, 207000)],
+                         ["free", "free", "edge", "edge", "tax"])
+        self.assertEqual(est(230000, "노트북", "x", ship_from="US")["s"], "free")      # 미국 특송은 200달러까지
+
+    def test_shipped_from_korea_has_no_tax(self):
+        self.assertEqual(est(543400, title="[한국본사정품] 도어락"), {"s": "kr"})
+        self.assertEqual(est(543400, title="도어락", ship_from="KR"), {"s": "kr"})
+        self.assertEqual(est(543400, "이동 전화", "[한국본사정품] 폰", ship_from="CN")["s"], "tax")   # API가 알려 준 나라가 먼저
+
+    def test_shipping_fee_is_taxed_but_not_counted_for_the_limit(self):
+        self.assertEqual(est(193000, "노트북", "x", fee=20000)["s"], "free")
+        self.assertEqual(est(300000, "노트북", "x", fee=10000)["total"], 341000)
+
+    def test_came_down_below_the_limit(self):
+        t = est(179106, "노트북", "x", past_max=228200)
+        self.assertEqual((t["s"], t["from"]), ("free", 228200))
+        self.assertEqual(cu.card_text(t), "세금 없는 가격으로 내려옴")
+        self.assertNotIn("from", est(179106, "노트북", "x", past_max=203000))
+
+    def test_duty_by_name(self):
+        for want, sub, title in (
+            ((0, 0), "휴대용 오디오 & 영상", "MOONDROP 이어폰"), ((0, 8), "휴대용 오디오 & 영상", "TOPPING 데스크탑 DAC"),
+            ((0, 8), "휴대용 오디오 & 영상", "오디오 인터페이스 2입력"), ((0, 0), "홈 오디오 & 비디오 장비", "파워 앰프 140W"),
+            ((8, 8), "사진기 & 사진", "ZHIYUN 카메라 짐벌"), ((0, 0), "자동차 전자 제품", "70mai 대시캠 T800"),
+            ((0, 0), "컴퓨터 부품", "Netac DDR4 메모리 32GB"), ((0, 0), "컴퓨터 주변 장치", "Keychron K2 HE"),
+            ((0, 0), "게임 및 액세서리", "RG 476H 레트로 게임 콘솔")):
+            self.assertEqual(cu.duty("가전·전자기기", sub, title), want, title)
+        self.assertEqual(cu.duty("스포츠·레저", "자전거", "시마노 구동계"), (8, 8))
+
+    def test_reads_rate_from_page(self):
+        self.assertEqual(cu.parse_rate('xList["KRW"] = "1.0"; xList["USD"] = "1337.88";'), 1337.88)
+        self.assertIsNone(cu.parse_rate("점검 중입니다"))
+        self.assertIsNone(cu.parse_rate('xList["USD"] = "0"'))
+
+
+if __name__ == "__main__":
+    unittest.main()

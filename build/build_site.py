@@ -30,6 +30,9 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import customs  # noqa: E402
+
 KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
 MALL = "쿠팡"
@@ -65,6 +68,7 @@ ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
            "이 구역의 알리익스프레스 링크는 제휴 링크로, 구매가 이루어지면 일정액의 수수료를 제공받습니다.", "추적 목록",
            sitemap_products=120, min_cards=30)
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
+RATE = dict(customs.DEFAULT)   # 관세청 과세환율 (build()가 바꿈). 알리 상품의 관부가세 예상에 쓴다
 INDEXNOW_KEY = "98b58e7b6d7a30e15cd530845274333c"   # 공개 키(비밀 아님): 루트의 <키>.txt 로 소유 확인 (build/indexnow.py)
 OG_CARD = "og-card.png"
 ALI_MIN_DAYS = 3       # 알리 기록이 이만큼 쌓이기 전에는 알리 구역을 검색에 내보내지 않음(noindex)
@@ -264,8 +268,31 @@ def ali_extra(c: dict) -> dict:
         return {}
     m = note_meta(c)
     pairs = (("list_price", m.get("lp")), ("brand", m.get("b")), ("brand_name", m.get("bn")),
-             ("shop", m.get("shop")), ("volume", m.get("vol")), ("sub", m.get("c2")))
-    return {k: v for k, v in pairs if v}
+             ("shop", m.get("shop")), ("volume", m.get("vol")), ("sub", m.get("c2")), ("ship_from", m.get("sf")))
+    out = {k: v for k, v in pairs if v}
+    if isinstance(m.get("fee"), int):      # 0원(무료)도 뜻이 있는 값
+        out["ship_fee"] = m["fee"]
+    return out
+
+
+def tax_of(c: dict, o: dict) -> dict | None:
+    """알리 상품 하나만 살 때의 관부가세 (customs.estimate). c는 같은 옵션만 남긴 comparable() 결과."""
+    if CUR is not ALI:
+        return None
+    return customs.estimate(o.get("base_price"), RATE, category=c.get("category") or "", sub=c.get("sub") or "",
+                            title=c.get("title") or "", ship_from=c.get("ship_from"), fee=c.get("ship_fee"),
+                            past_max=c.get("window_max") if (c.get("days_observed") or 0) >= 2 else None)
+
+
+def tax_html(t: dict | None) -> str:
+    if not t:
+        return ""
+    if t["s"] == "tax":
+        return (f'<div class="tax"><p class="sum">관부가세 포함 예상 <b>{customs.total_text(t)}</b></p>'
+                f'<p class="small">{e(customs.sentence(t, RATE))}</p></div>')
+    if t["s"] == "edge":
+        return f'<div class="tax"><p class="small">{e(customs.sentence(t, RATE))}</p></div>'
+    return f'<p class="small taxfree">{e(customs.sentence(t, RATE))}</p>'
 
 
 # ---------------------------------------------------------------- 판정 (index.html과 같은 규칙)
@@ -446,8 +473,10 @@ def foot(prefix: str, updated: str) -> str:
 def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
     img = f'<img src="{e(safe_url(c["image_url"]))}" alt="" loading="lazy" referrerpolicy="no-referrer">' if c.get("image_url") else ""
     pct = f'<span class="pct">-{d["pct"]}%</span>' if d else ""
+    tx = customs.card_text(tax_of(c, o))
+    tx = f'<span class="tx">{e(tx)}</span>' if tx else ""
     return (f'<a class="mini" href="{prefix}p/{page_id(c["id"])}.html">{img}<span class="t">{e(c["title"])}</span>'
-            f'<span class="nums">{pct}<span class="now">{won(o.get("base_price"))}</span></span></a>')
+            f'<span class="nums">{pct}<span class="now">{won(o.get("base_price"))}</span></span>{tx}</a>')
 
 
 def json_ld(c: dict, o: dict, cat: str, canonical: str, site: str, stale: bool) -> str:
@@ -480,7 +509,7 @@ def low_day(c: dict) -> str | None:
     return days[-1] if days else None
 
 
-def faq_html(c: dict, cur, stale: bool) -> str:
+def faq_html(c: dict, cur, stale: bool, tax: dict | None = None) -> str:
     """사람이 자주 묻는 질문을 기록 숫자로만 답한다. 기록에 없는 말(최저가 보장 등)은 하지 않는다."""
     enough = (c.get("days_observed") or 0) >= 7 and c.get("window_avg")
     qa = []
@@ -514,6 +543,8 @@ def faq_html(c: dict, cur, stale: bool) -> str:
                 if hi and hi < lp * 0.8 else " 표시 정가는 판매자가 적은 값이라, 지금 가격이 정말 싼지는 날짜별 기록으로 판단하세요.")
         qa.append(("알리에 표시된 할인율은 믿어도 되나요?",
                    f"알리 화면에는 표시 정가 {won(lp)} 기준 {shown}% 할인으로 나옵니다.{tail}"))
+    if tax and not stale:
+        qa.append(("관부가세가 붙나요?", customs.answer(tax, RATE)))
     qa.append(("가격은 어떻게 기록하나요?", CUR.method + " 옵션·묶음 수량이 다른 날의 기록은 같은 물건이 아니라서 비교에서 뺍니다."))
     qa.append(("다른 쇼핑몰보다 싼가요?", f"이 페이지는 {CUR.name} 가격만 기록합니다. 다른 쇼핑몰 가격은 비교하지 않으므로 "
                "가장 싼 곳이라고 말씀드릴 수는 없습니다."))
@@ -530,6 +561,9 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     stats = ""
     if (c.get("days_observed") or 0) >= 2 and c.get("window_min"):
         stats = f" 최근 기록 최저 {won(c['window_min'])}, 평균 {won(c.get('window_avg'))}, 최고 {won(c.get('window_max'))}."
+    tax = None if stale else tax_of(c, o)
+    if tax and tax["s"] == "tax":
+        stats = f" 관부가세 포함 예상 {customs.total_text(tax)}.{stats}"
     desc = f"{c['title']} {CUR.short} 가격을 매일 기록합니다. 확인된 가격 {won(cur)}.{stats} 지금 싼지 비싼지 그래프로 확인하세요."
     cls, vtext = verdict(c, cur) if not stale else ("v-wait", f"최근 {CUR.best_word}에서 빠져 지금 가격은 {CUR.short}에서 확인해 주세요")
     rows = "".join(f"<tr><th>{md(p['d'])}</th><td>{won(p['p'])}</td></tr>" for p in reversed((c.get("spark") or [])[-14:]))
@@ -551,12 +585,13 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
   <div class="info">
     <h1>{e(c['title'])} 가격 기록</h1>
     <p class="now-line"><span class="label">{'마지막으로 확인한 가격' if stale or c.get('aged') else '지금 가격'}</span> <b class="now">{won(cur)}</b></p>
+    {tax_html(tax)}
     {drop_line}
     {claim}
     <div class="verdict {cls}">{e(vtext)}</div>
     <a class="btn" href="{e(safe_url(o.get('aff_url')))}" target="_blank" rel="sponsored nofollow noopener noreferrer"
        data-pid="{e(c['id'])}" data-slot="product">{CUR.short}에서 지금 가격 보기</a>
-    <p class="small">가격 확인 시각: {e(checked)}. {'해외직구라 배송비·관부가세·쿠폰은 알리 결제 화면에서 확인해 주세요.' if CUR is ALI else '쿠폰·배송비·옵션에 따라 실제 결제 금액이 다를 수 있습니다.'}</p>
+    <p class="small">가격 확인 시각: {e(checked)}. {'배송비·쿠폰에 따라 실제 결제 금액이 다를 수 있으니 알리 결제 화면에서 확인해 주세요.' if CUR is ALI else '쿠폰·배송비·옵션에 따라 실제 결제 금액이 다를 수 있습니다.'}</p>
   </div>
 </article>
 <section>
@@ -576,7 +611,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
   <table class="hist">{rows}</table>
   <p class="small">하루에 여러 번 확인한 날은 그날 가장 낮은 가격을 적었습니다. 판매처가 적은 정가가 아니라 직접 기록한 가격입니다.{' 옵션(색상·구성)이 바뀐 날은 다른 물건이라 따로 셉니다.' if CUR is ALI else ''}</p>
 </section>
-{faq_html(c, cur, stale)}
+{faq_html(c, cur, stale, tax)}
 {f'<section><h2>{e(cat)}에서 가격 내린 다른 상품</h2><div class="minis">{rel}</div></section>' if rel else ''}
 """
     root = "../" + ("../" if CUR.base else "")
@@ -622,6 +657,7 @@ ABOUT = """<h1>PRICE VERIFY 소개</h1>
 <h2>무엇을 기록하나요</h2>
 <ul>
 <li>쿠팡 카테고리별 인기 상품 1,500여 개의 가격을 쿠팡 파트너스 공식 상품 정보로 하루 4번 확인합니다.</li>
+<li>알리익스프레스 상품 2,400여 개의 한국 배송 원화 가격을 알리 공식 제휴 상품 정보로 하루 2번 확인합니다.</li>
 <li>하루에 여러 번 확인한 날은 그날 가장 낮은 가격을 그날의 기록으로 남깁니다.</li>
 <li>같은 상품이라도 옵션이나 묶음 수량이 다른 날의 기록은 같은 물건이 아니므로 비교에서 뺍니다.</li>
 </ul>
@@ -634,11 +670,20 @@ ABOUT = """<h1>PRICE VERIFY 소개</h1>
 </ul>
 <h2>알아 두실 점</h2>
 <ul>
-<li>이 사이트는 쿠팡 가격만 기록합니다. 다른 쇼핑몰 가격은 비교하지 않으므로, 여기 나온 가격이 가장 싼 가격이라는 뜻은 아닙니다.</li>
-<li>쿠폰, 카드 할인, 배송비, 회원 전용 가격은 반영하지 않습니다. 가격은 계속 바뀌니 결제 전에 쿠팡 화면에서 꼭 확인해 주세요.</li>
+<li>쿠팡과 알리익스프레스 가격을 따로 기록합니다. 다른 쇼핑몰 가격은 비교하지 않으므로, 여기 나온 가격이 가장 싼 가격이라는 뜻은 아닙니다.</li>
+<li>쿠폰, 카드 할인, 배송비, 회원 전용 가격은 반영하지 않습니다. 가격은 계속 바뀌니 결제 전에 판매처 화면에서 꼭 확인해 주세요.</li>
+</ul>
+<h2 id="tax">알리 상품의 관부가세는 어떻게 계산하나요</h2>
+<ul>
+<li>해외직구는 물건값이 미화 150달러 이하면 관세와 부가세가 면제되고, 넘으면 넘은 만큼이 아니라 전체 금액에 세금이 붙습니다. 지금 기준 금액은 <!--LIMIT_WON-->입니다(<!--RATE_NOTE-->, 매주 바뀜).</li>
+<li>관세는 (물건값 + 한국까지 배송비) × 관세율, 부가세는 (물건값 + 배송비 + 관세) × 10%로 계산합니다.</li>
+<li>관세율은 관세청 관세율표를 따릅니다. 컴퓨터·태블릿·휴대폰·키보드·이어폰·스피커·블랙박스·게임기는 0%(부가세 10%만), 카메라 렌즈·조명·자전거 용품 등 대부분은 8%, 옷과 신발은 13%입니다. 품목 분류가 갈릴 수 있는 상품은 0~8%로 폭을 두고 보여 줍니다.</li>
+<li>관세청 예상세액 조회 화면은 기본세율(8%)로 계산해서, 관세가 0%인 상품은 이 사이트보다 세금이 크게 나옵니다.</li>
+<li>이 세금은 알리 결제 금액에 들어 있지 않고 통관할 때 따로 냅니다. 같은 판매자에게 같은 날 산 것은 합쳐서 계산하고, 국내에서 보내는 상품에는 붙지 않습니다.</li>
+<li>실제 세금은 통관하는 날의 환율과 품목 분류에 따라 달라질 수 있는 예상액입니다.</li>
 </ul>
 <h2>운영과 수익</h2>
-<p>개인이 운영하는 사이트입니다. '쿠팡에서 보기' 버튼은 쿠팡 파트너스 링크로, 이 링크를 통해 구매가 이루어지면 운영자가 쿠팡으로부터 일정액의 수수료를 받습니다. 구매하시는 분이 내는 가격은 달라지지 않습니다. 수수료 때문에 특정 상품을 더 좋게 보여 주지는 않으며, 상품 순서와 판정은 위의 기록 기준으로만 정해집니다.</p>
+<p>개인이 운영하는 사이트입니다. '쿠팡에서 보기' 버튼은 쿠팡 파트너스 링크로, 이 링크를 통해 구매가 이루어지면 운영자가 쿠팡으로부터 일정액의 수수료를 받습니다. '알리에서 보기' 버튼도 알리익스프레스 제휴 링크라 같은 방식으로 수수료를 받습니다. 구매하시는 분이 내는 가격은 달라지지 않습니다. 수수료 때문에 특정 상품을 더 좋게 보여 주지는 않으며, 상품 순서와 판정은 위의 기록 기준으로만 정해집니다.</p>
 """
 
 
@@ -661,9 +706,11 @@ def sitemap_products(entries: list, site: str, today: str, n: int = SITEMAP_PROD
     return [(f"{site}/p/{page_id(pid)}.html", c.get("last_seen") or today) for pid, c, d in live[:n]]
 
 
-def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archive: dict | None = None) -> dict:
+def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archive: dict | None = None,
+          rate: dict | None = None) -> dict:
     """사이트 전체: 쿠팡 구역(뿌리)과 알리 구역(/ali/)."""
-    global CUR, NOINDEX
+    global CUR, NOINDEX, RATE
+    RATE = rate or dict(customs.DEFAULT)
     now = datetime.now(KST)
     if out.exists():
         shutil.rmtree(out)
@@ -699,7 +746,9 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     updated = now.strftime("%Y-%m-%d %H:%M (한국 시간)")
     (out / "about.html").write_text(head("사이트 소개: 쿠팡 가격을 기록하는 방법 | PRICE VERIFY",
                                          "PRICE VERIFY가 쿠팡 가격을 기록하고 가격 하락을 판단하는 방법, 알아 두실 점과 운영 방식을 설명합니다.",
-                                         f"{site}/about.html", "", og_card(site)) + ABOUT + foot("", updated), encoding="utf-8")
+                                         f"{site}/about.html", "", og_card(site))
+                                    + ABOUT.replace("<!--LIMIT_WON-->", customs.limit_won(RATE)).replace("<!--RATE_NOTE-->", customs.rate_note(RATE))
+                                    + foot("", updated), encoding="utf-8")
     urls.append((f"{site}/about.html", today))
     (out / "privacy.html").write_text(head("개인정보 처리방침 | PRICE VERIFY", "PRICE VERIFY 개인정보 처리방침",
                                            f"{site}/privacy.html", "", og_card(site)) + PRIVACY + foot("", updated), encoding="utf-8")
@@ -751,7 +800,8 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
             ("<h1>오늘 주목해볼 가격인하 쿠팡상품</h1>", "<h1>오늘 진짜로 가격 내린 알리익스프레스 상품</h1>"),
             ("쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.",
              "알리 할인율은 판매자가 적은 정가 기준이라 늘 50% 할인처럼 보입니다. 한국 배송 원화 가격을 매일 기록해서, "
-             "같은 옵션끼리 비교했을 때 정말 싸진 상품만 골랐어요."),
+             "같은 옵션끼리 비교했을 때 정말 싸진 상품만 골랐어요. "
+             f"150달러({customs.limit_won(RATE)})를 넘는 상품은 관부가세까지 더한 예상 금액도 같이 보여 드려요."),
             ("  MALL: '쿠팡',\n  MALL_SHORT: '쿠팡',\n  CHECKS: '하루 4번',", "  MALL: '알리익스프레스',\n  MALL_SHORT: '알리',\n  CHECKS: '하루 2번',"),
             ("  MIN_STATIC: 100,", "  MIN_STATIC: 30,"),
             ('href="about.html"', 'href="../about.html"'),
@@ -794,12 +844,17 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
 
     newest = newest_check((c.get("offers") or [None])[0] for c in fresh.values())
     entries, aged_drops = [], 0
+    taxes: dict[str, dict] = {}      # 알리 관부가세 문구. 첫 화면(index.html)은 cards.json에 든 이 문구를 그대로 보여 준다
     for pid, c in merged.items():
         o = (c.get("offers") or [None])[0]
         if not o:
             continue
         cv = comparable(c, o)
         stale = pid not in fresh
+        t = None if stale else tax_of(cv, o)
+        if t:
+            taxes[pid] = {"s": t["s"], "card": customs.card_text(t), "text": customs.sentence(t, RATE),
+                          **({"sum": customs.total_text(t)} if t["s"] == "tax" else {})}
         d = None if stale else judge(cv, o.get("base_price"))
         if not stale and not checked_recently(o, newest):   # 하루 넘게 다시 못 본 가격은 '오늘 내린 상품'이 아님
             aged_drops += d is not None
@@ -851,12 +906,19 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
     (base / "data" / "cards.json").write_text(json.dumps(
         # 첫 화면은 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
         {"generated_at": now.isoformat(), "tracked": len(fresh),
-         "cards": [fresh[str(c["id"])] for lst in by_cat.values() for c, _o, _d in lst if str(c["id"]) in fresh]},
+         "cards": [dict(fresh[str(c["id"])], **({"tax": taxes[str(c["id"])]} if str(c["id"]) in taxes else {}))
+                   for lst in by_cat.values() for c, _o, _d in lst if str(c["id"]) in fresh]},
         ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (base / "data" / "archive.json").write_text(json.dumps(
         {"generated_at": now.isoformat(), "items": merged}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    if CUR is ALI:
+        (base / "data" / "customs.json").write_text(json.dumps(RATE), encoding="utf-8")
     st = {"fresh": len(fresh), "pages": len(entries), "stale": sum(1 for x in entries if x[4]),
           "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values()), "brands": brands, "aged_drops": aged_drops}
+    if CUR is ALI:
+        kinds = [t["s"] for t in taxes.values()]
+        st["tax"] = {k: kinds.count(k) for k in ("tax", "edge", "free", "kr")}
+        st["usd"] = RATE["usd"]
     return st, urls
 
 
@@ -865,16 +927,17 @@ def main() -> int:
     out = Path(os.environ.get("OUT_DIR") or ROOT / "_site")
     if os.environ.get("INPUT_JSON"):
         cards = json.loads(Path(os.environ["INPUT_JSON"]).read_text(encoding="utf-8"))
-        archive, ali_archive = {}, {}
+        archive, ali_archive, rate = {}, {}, dict(customs.DEFAULT)
     else:
         cards = fetch_cards(os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_KEY"])
         archive = fetch_archive(os.environ.get("ARCHIVE_URL") or f"{site}/data/archive.json")
         ali_archive = fetch_archive(f"{site}/ali/data/archive.json")
+        rate = customs.load_rate(fetch_archive(f"{site}/ali/data/customs.json"))
     if sum(1 for c in cards if coupang_offer(c)) < 100 and not os.environ.get("INPUT_JSON"):
         # 데이터가 비정상적으로 적으면 배포하지 않음 (빈 사이트가 올라가는 것 방지)
         print(f"상품이 {len(cards)}개뿐이라 빌드를 멈춥니다.")
         return 1
-    stats = build(cards, archive, site, out, ali_archive)
+    stats = build(cards, archive, site, out, ali_archive, rate)
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     print(json.dumps(dict(stats, site_mb=round(size / 1e6, 1)), ensure_ascii=False))
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -883,7 +946,9 @@ def main() -> int:
             f.write(f"### 사이트 빌드\n- 상품 페이지 {stats['pages']}개 (지금 가격 있는 것 {stats['fresh']}, 최근 60일 기록만 {stats['stale']})\n"
                     f"- 카테고리 페이지 {stats['categories']}개, 가격 내린 상품 {stats['drops']}개 (확인한 지 {MAX_AGE_H}시간 넘어 뺀 것 {stats['aged_drops']}개)\n- 사이트맵 주소 {stats['sitemap']}개\n- 전체 용량 {size / 1e6:.1f}MB\n"
                     f"- 알리: 상품 {a.get('fresh', 0)}개, 내린 상품 {a.get('drops', 0)}개, 브랜드 페이지 {a.get('brands', 0)}개, "
-                    f"기록 최장 {stats['ali_days']}일 → {'공개' if stats['ali_public'] else '비공개(검색 제외·첫 화면 연결 안 함)'}\n")
+                    f"기록 최장 {stats['ali_days']}일 → {'공개' if stats['ali_public'] else '비공개(검색 제외·첫 화면 연결 안 함)'}\n"
+                    f"- 관부가세: {customs.rate_note(RATE)}, 과세 {(a.get('tax') or {}).get('tax', 0)}개 · 경계 {(a.get('tax') or {}).get('edge', 0)}개 · "
+                    f"국내 발송 {(a.get('tax') or {}).get('kr', 0)}개\n")
     return 0
 
 
