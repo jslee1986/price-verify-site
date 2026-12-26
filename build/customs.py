@@ -1,12 +1,17 @@
 """알리 해외직구 상품의 관부가세 예상액.
 
-기준 (2026-12-26 공식 화면에서 확인)
-- 면세: 내가 쓰려고 산 물건값이 미화 150달러 이하(미국에서 특송으로 보내는 것은 200달러). 넘으면 '넘은 만큼'이 아니라
-  전체 금액에 세금이 붙는다. — 관세청 해외직구물품 예상세액 조회 (RATE_URL)
-- 환율: 관세청 과세환율. 지난주 평일 환율의 평균으로 정해져 일요일마다 바뀐다. 위 화면에 그날 값이 들어 있어 사이트를
+기준 (2026-12-26 공식 화면·법령 원문에서 확인)
+- 면세: 내가 쓸 물건이고 값이 미화 150달러 이하(국제 배송비는 빼고 봄). 넘으면 '넘은 만큼'이 아니라 전체 금액에 세금이 붙는다.
+  — 관세법 시행규칙 제45조제2항제1호, 관세청 해외직구물품 예상세액 조회 (RATE_URL)
+  미국에서 특송으로 보내는 것은 품목에 따라 200달러까지(특송물품 수입통관 고시 제9조). 식품·의약품 등은 미국발도 150달러.
+- 합쳐서 보는 경우: 한 운송장으로 같이 온 것, 같은 해외 판매자에게 같은 날 산 것 — 수입통관 고시 제68조
+- 환율: 관세청 과세환율. 지난주 환율의 평균이라 일요일마다 바뀐다(관세법 제18조). 위 화면에 그날 값이 들어 있어 사이트를
   만들 때마다 읽고, 관세청 화면이 안 열리면(가끔 그렇다) 같은 주에 읽어 둔 값 → 지난주 평균 환율(유럽중앙은행) 순으로 쓴다.
 - 계산: 관세 = 과세가격 × 관세율, 부가세 = (과세가격 + 관세) × 10%. 과세가격 = 물건값 + 한국까지 오는 배송비.
-- 관세율: 관세법령정보포털(CLIP) 2026년 관세율표에서 품목 번호마다 확인. 기본세율과 WTO 협정세율 중 낮은 쪽이 붙는다.
+- 간이세율(관세·부가세를 합쳐 대부분 15%)은 국제우편으로 올 때 쓴다(국제우편물 고시 제25조). 개인이 특송으로 받는
+  150~2,000달러 물건은 세관이 매겨 고지하는 대상에서 빠져 있어(납세업무 고시 제16조제3항제1호) 관세율대로 신고한다.
+- 관세율: 관세법령정보포털(CLIP) 2026년 관세율표에서 품목 번호마다 확인. 기본세율과 WTO 협정세율 중 낮은 쪽이
+  붙는다(관세법 제50조제3항).
   0%  컴퓨터·태블릿·키보드·마우스(8471) 램·PC 케이스(8473.30) 저장장치(8471.70·8523) 휴대폰·공유기(8517)
       이어폰·스피커·앰프(8518) 음악 재생기(8519·8521) 카메라·블랙박스(8525.8) 컴퓨터 모니터(8528.52) 게임기·조이스틱(9504.50)
       드론(8806) 마사지기(9019) 거리측정기(9015.10) 멀티미터(9030.3)
@@ -140,7 +145,7 @@ def _parts(base: int, rate: int) -> tuple[int, int]:
 
 def estimate(price, rate: dict, *, category: str = "", sub: str = "", title: str = "", ship_from: str | None = None,
              fee: int | None = None, past_max: int | None = None) -> dict | None:
-    """상품 하나만 살 때의 관부가세. s = kr(국내 발송) / free(면세) / edge(경계) / tax(과세)
+    """상품 하나만 살 때의 관부가세. s = kr(국내 발송) / free(면세) / edge(갈릴 수 있음) / tax(과세)
 
     tax·edge: r = 관세율 (낮음, 높음), duty·vat·total = 낮은 관세율 기준, duty_hi·vat_hi·hi = 높은 관세율 기준
     free: from = 최근 30일 안에 세금이 붙는 가격이었으면 그 가격
@@ -149,18 +154,19 @@ def estimate(price, rate: dict, *, category: str = "", sub: str = "", title: str
         return None
     if ship_from == "KR" or (not ship_from and KR_TITLE.search(title or "")):
         return {"s": "kr"}
-    usd = LIMIT_USD_US if ship_from == "US" else LIMIT_USD
-    limit = usd * rate["usd"]
-    if price <= limit * (1 - EDGE):
-        out = {"s": "free", "usd": usd}
-        if past_max and past_max > limit * (1 + EDGE):
+    low, high = LIMIT_USD * rate["usd"] * (1 - EDGE), LIMIT_USD * rate["usd"] * (1 + EDGE)
+    if ship_from == "US":                       # 품목에 따라 150달러 또는 200달러
+        high = LIMIT_USD_US * rate["usd"] * (1 + EDGE)
+    if price <= low:
+        out = {"s": "free"}
+        if past_max and past_max > high:
             out["from"] = int(past_max)
         return out
     base = round(price) + (fee or 0)
     lo, hi = duty(category, sub, title)
     d1, v1 = _parts(base, lo)
     d2, v2 = _parts(base, hi)
-    return {"s": "tax" if price > limit * (1 + EDGE) else "edge", "usd": usd, "r": [lo, hi], "fee": fee,
+    return {"s": "tax" if price > high else "edge", "us": ship_from == "US", "r": [lo, hi], "fee": fee,
             "duty": d1, "vat": v1, "total": int(base + d1 + v1), "duty_hi": d2, "vat_hi": v2, "hi": int(base + d2 + v2)}
 
 
@@ -178,8 +184,8 @@ def span(lo, hi, f=r100) -> str:
     return a if a == b else f"{a.removesuffix('원')}~{b}"
 
 
-def limit_won(rate: dict, usd: int = LIMIT_USD) -> str:
-    return f"{int(usd * rate['usd']):,}원"
+def limit_won(rate: dict) -> str:
+    return f"{int(LIMIT_USD * rate['usd']):,}원"
 
 
 def total_text(t: dict) -> str:
@@ -193,7 +199,7 @@ def card_text(t: dict | None) -> str:
     if t["s"] == "tax":
         return f"세금 포함 약 {span(t['total'], t['hi'], man)}원"
     if t["s"] == "edge":
-        return "환율 따라 세금 붙을 수 있음"
+        return "품목 따라 세금 붙을 수 있음" if t.get("us") else "환율 따라 세금 붙을 수 있음"
     if t["s"] == "free" and t.get("from"):
         return "세금 없는 가격으로 내려옴"
     return ""
@@ -224,12 +230,14 @@ def sentence(t: dict, rate: dict) -> str:
     """관부가세가 왜 붙는지(안 붙는지) 짧게."""
     if t["s"] == "kr":
         return "국내에서 보내는 상품이라 관부가세가 없습니다."
-    line = f"{t['usd']}달러({limit_won(rate, t['usd'])})"
+    line = f"{LIMIT_USD}달러({limit_won(rate)})"
     if t["s"] == "free":
         was = f" 최근 30일 안에는 세금이 붙는 가격({t['from']:,}원)이었습니다." if t.get("from") else ""
         return f"{line} 이하라 하나만 사면 관부가세가 없습니다.{was}"
     if t["s"] == "edge":
-        return f"{line} 근처라 통관하는 날 환율에 따라 관부가세가 붙을 수 있습니다. 붙으면 세금 포함 {total_text(t)}입니다."
+        why = (f"미국에서 보내는 상품은 {line}를 넘어도 품목에 따라 {LIMIT_USD_US}달러까지 관부가세가 없습니다." if t.get("us") else
+               f"{line} 근처라 통관하는 날 환율에 따라 관부가세가 붙을 수 있습니다.")
+        return f"{why} 붙으면 세금 포함 {total_text(t)}입니다."
     return f"{line}를 넘어 전체 금액에 세금이 붙습니다. {parts_text(t)}. 알리 결제 때가 아니라 통관할 때 따로 냅니다.{fee_note(t)}"
 
 
@@ -237,11 +245,16 @@ def answer(t: dict, rate: dict) -> str:
     """상품 페이지 '관부가세가 붙나요?'의 답."""
     if t["s"] == "kr":
         return "붙지 않습니다. 국내에서 보내는 상품이라 해외직구 통관을 거치지 않습니다."
-    line = f"{t['usd']}달러(지금 환율로 {limit_won(rate, t['usd'])})"
+    line = f"미화 {LIMIT_USD}달러(지금 환율로 {limit_won(rate)})"
     if t["s"] == "free":
-        return (f"하나만 사면 붙지 않습니다. 해외직구는 물건값이 미화 {line} 이하면 관세와 부가세가 면제됩니다. "
-                f"같은 판매자에게 같은 날 여러 개를 사서 합계가 {t['usd']}달러를 넘으면 전체 금액에 세금이 붙습니다.")
-    first = (f"네. 물건값이 미화 {line}를 넘으면 넘은 만큼이 아니라 전체 금액에 세금이 붙습니다." if t["s"] == "tax" else
-             f"지금 가격이 미화 {line} 근처라 통관하는 날 환율에 따라 갈립니다. 넘으면 전체 금액에 세금이 붙습니다.")
+        return (f"하나만 사면 붙지 않습니다. 해외직구는 내가 쓸 물건이고 값이 {line} 이하면 관세와 부가세가 면제됩니다. "
+                f"다만 같은 판매자에게 같은 날 산 것이나 한 운송장으로 같이 온 것은 합쳐서 계산해서, 합계가 {LIMIT_USD}달러를 넘으면 "
+                "전체 금액에 세금이 붙습니다.")
+    if t["s"] == "tax":
+        first = f"네. 물건값이 {line}를 넘으면 넘은 만큼이 아니라 전체 금액에 세금이 붙습니다."
+    elif t.get("us"):
+        first = f"품목에 따라 다릅니다. 해외직구 면세 기준은 {line}인데, 미국에서 특송으로 보내는 상품은 품목에 따라 {LIMIT_USD_US}달러까지 면세됩니다."
+    else:
+        first = f"지금 가격이 {line} 근처라 통관하는 날 환율에 따라 갈립니다. 넘으면 전체 금액에 세금이 붙습니다."
     return (f"{first} 이 상품의 예상 세금은 {parts_text(t)}이고, 세금까지 더하면 {total_text(t)}입니다. "
-            f"{rate_note(rate)}으로 계산한 예상액이라 품목 분류와 통관 방식, 통관하는 날 환율에 따라 달라질 수 있습니다.")
+            f"{rate_note(rate)}으로 계산한 예상액이라 품목 분류와 통관 방식(특송·우편), 통관하는 날 환율에 따라 달라질 수 있습니다.")

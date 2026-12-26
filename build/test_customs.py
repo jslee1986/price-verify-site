@@ -26,7 +26,12 @@ class Customs(unittest.TestCase):
     def test_free_edge_tax_by_price(self):
         self.assertEqual([est(p, "이동 전화", "폰")["s"] for p in (24300, 194000, 199000, 206000, 207000)],
                          ["free", "free", "edge", "edge", "tax"])
-        self.assertEqual(est(230000, "노트북", "x", ship_from="US")["s"], "free")      # 미국 특송은 200달러까지
+        # 미국 발송은 품목에 따라 150달러 또는 200달러라, 그 사이는 '갈릴 수 있음'
+        self.assertEqual([est(p, "노트북", "x", ship_from="US")["s"] for p in (190000, 230000, 280000)], ["free", "edge", "tax"])
+        us = est(230000, "노트북", "x", ship_from="US")
+        self.assertIn("200달러까지", cu.sentence(us, RATE))
+        self.assertIn("200달러까지", cu.answer(us, RATE))
+        self.assertNotIn("환율에 따라 관부가세", cu.sentence(us, RATE))
 
     def test_shipped_from_korea_has_no_tax(self):
         self.assertEqual(est(543400, title="[한국본사정품] 도어락"), {"s": "kr"})
@@ -42,6 +47,16 @@ class Customs(unittest.TestCase):
         self.assertEqual((t["s"], t["from"]), ("free", 228200))
         self.assertEqual(cu.card_text(t), "세금 없는 가격으로 내려옴")
         self.assertNotIn("from", est(179106, "노트북", "x", past_max=203000))
+
+    def test_words_say_what_the_rules_say(self):
+        free, tax, edge = est(24300, "노트북", "x"), est(344600, "사진기 & 사진", "렌즈", fee=0), est(199000, "노트북", "x")
+        for word in ("내가 쓸 물건", "150달러(지금 환율로 200,682원) 이하", "같은 판매자에게 같은 날", "한 운송장으로 같이"):
+            self.assertIn(word, cu.answer(free, RATE))
+        self.assertIn("전체 금액에 세금", cu.answer(tax, RATE))
+        self.assertIn("통관 방식(특송·우편)", cu.answer(tax, RATE))
+        self.assertIn("관세 8% 약 27,600원 + 부가세 10% 약 37,200원", cu.sentence(tax, RATE))
+        self.assertEqual(cu.total_text(tax), "약 409,400원")
+        self.assertIn("통관하는 날 환율에 따라", cu.sentence(edge, RATE))
 
     def test_duty_by_name(self):
         for want, sub, title in (
