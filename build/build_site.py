@@ -522,8 +522,8 @@ def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
             f'<span class="nums">{pct}<span class="now">{won(o.get("base_price"))}</span></span>{tx}</a>')
 
 
-def json_ld(c: dict, o: dict, cat: str, canonical: str, site: str, stale: bool) -> str:
-    """구글이 읽는 상품 정보(Product/Offer)와 경로(BreadcrumbList). 평점·리뷰처럼 없는 값은 넣지 않는다."""
+def json_ld(c: dict, o: dict, cat: str, canonical: str, site: str, stale: bool, cat_page: bool = True) -> str:
+    """구글이 읽는 상품 정보(Product/Offer)와 경로(BreadcrumbList). 평점·리뷰처럼 없는 값, 없는 카테고리 페이지는 넣지 않는다."""
     prod = {"@context": "https://schema.org", "@type": "Product", "name": c["title"],
             **({"brand": {"@type": "Brand", "name": c["brand_name"]}} if c.get("brand_name") else {}),
             "category": cat, "url": canonical}
@@ -535,10 +535,9 @@ def json_ld(c: dict, o: dict, cat: str, canonical: str, site: str, stale: bool) 
                           "availability": "https://schema.org/OutOfStock" if o.get("in_stock") is False
                           else "https://schema.org/InStock",
                           "url": o["aff_url"], "seller": {"@type": "Organization", "name": CUR.name}}
+    path = [(f"{CUR.short} 가격 내린 상품", f"{site}/{CUR.base}")] + ([(cat, f"{site}/{CUR.base}c/{cat_slug(cat)}.html")] if cat_page else [])
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": f"{CUR.short} 가격 내린 상품", "item": f"{site}/{CUR.base}"},
-        {"@type": "ListItem", "position": 2, "name": cat, "item": f"{site}/{CUR.base}c/{cat_slug(cat)}.html"},
-        {"@type": "ListItem", "position": 3, "name": c["title"], "item": canonical}]}
+        {"@type": "ListItem", "position": n, "name": name, "item": url} for n, (name, url) in enumerate(path + [(c["title"], canonical)], 1)]}
     out = ""
     for obj in (prod, crumbs):
         txt = json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
@@ -664,7 +663,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     root = "../" + ("../" if CUR.base else "")
     pic = safe_url(c.get("image_url") or "")      # 텔레그램·카톡에 주소를 붙였을 때 미리보기에 뜨는 사진
     og = f'<meta property="og:image" content="{e(pic)}" />\n' if pic != "#" else og_card(site)
-    return head(title, desc, canonical, root, og + json_ld(c, o, cat, canonical, site, stale), home="../", noindex=NOINDEX) + body + foot(root, updated)
+    return head(title, desc, canonical, root, og + json_ld(c, o, cat, canonical, site, stale, "c/" + cat_slug(cat) in pages), home="../", noindex=NOINDEX) + body + foot(root, updated)
 
 
 def cards_grid(items: list, prefix: str) -> str:
@@ -979,9 +978,11 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         lst.sort(key=lambda x: (-x[2]["pct"], -x[2]["amount"]))
 
     # 기록 중인 상품 전부를 카테고리·브랜드로 나눈다: 오늘 내린 상품(많이 내린 순) 먼저, 나머지는 알리는 많이 팔린 순·쿠팡은 기록 긴 순
+    # (하루 넘게 다시 못 본 가격은 맨 뒤)
     def split(lst: list) -> tuple[list, list]:
         down = sorted((x for x in lst if x[2]), key=lambda x: (-x[2]["pct"], -x[2]["amount"]))
-        rest = sorted((x for x in lst if not x[2]), key=lambda x: (-(x[0].get("volume") or 0), -(x[0].get("days_observed") or 0), str(x[0]["id"])))
+        rest = sorted((x for x in lst if not x[2]), key=lambda x: (
+            bool(x[0].get("aged")), -(x[0].get("volume") or 0), -(x[0].get("days_observed") or 0), str(x[0]["id"])))
         return down, rest
 
     all_cats: dict[str, list] = {}

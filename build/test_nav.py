@@ -95,6 +95,18 @@ class Nav(unittest.TestCase):
         self.assertIn('› <a href="../c/computer.html">컴퓨터·사무</a> · 태클라스트</nav>', self.page("ali/p/ali-401.html"))
         self.assertIn('<a href="../b/ttartisan.html">티티아티산</a>', self.page("ali/p/ali-100.html"))
 
+    def test_old_product_does_not_point_to_missing_category(self):
+        # 이제 목록에 없는 상품(기록만 남은 것)의 카테고리 페이지가 없으면 화면에도 검색용 정보에도 링크를 넣지 않는다
+        old = json.loads(json.dumps(card("cp-900", "예전 상품", "해외여행", 5000)))
+        with tempfile.TemporaryDirectory() as d:
+            b.build(json.loads(json.dumps(CARDS)), {"items": {"cp-900": dict(old, last_seen=datetime.now(b.KST).strftime("%Y-%m-%d"))}},
+                    "https://example.com", Path(d) / "s", {}, RATE)
+            p = (Path(d) / "s" / "p" / "cp-900.html").read_text(encoding="utf-8")
+        self.assertIn("첫 화면</a> › 해외여행</nav>", p)
+        self.assertNotIn("c/travel.html", p)
+        self.assertIn('"position": 2, "name": "예전 상품"', p)
+        self.assertIn("c/kitchen.html", self.page("p/cp-1.html"))
+
     def test_about_page_leads_home(self):
         self.assertIn('<a class="logo" href="./">', self.page("about.html"))
 
