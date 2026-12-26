@@ -38,6 +38,9 @@
   .malls a[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:#fff}
   .summary{font-size:13.5px;line-height:1.6;color:var(--sub);background:var(--card);border-radius:12px;padding:10px 13px;margin:10px 0 0;max-width:72ch;word-break:keep-all}
   .summary b{color:var(--ink)}
+  .go{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}
+  .go a{background:var(--card);border:1.5px solid var(--ink);border-radius:9px;padding:8px 13px;font-size:13.5px;font-weight:700;text-decoration:none}
+  .go a:hover{background:var(--ink);color:#fff}
   .claim{font-size:12px;color:var(--mute);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .claim.tx{color:#8a5a00;white-space:normal;overflow:visible;word-break:keep-all}
   .taxbox{font-size:12.5px;line-height:1.55;color:var(--mute);margin:8px 0}
@@ -53,6 +56,16 @@
   .tab[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
   .tab[aria-selected="true"] span{color:#a9c1ff}
   .caption{font-size:13px;color:var(--mute);margin:2px 0 10px}
+  .caption a{color:var(--ink);font-weight:600;white-space:nowrap}
+
+  /* 맨 아래: 오늘 안 내린 상품까지 카테고리·브랜드별로 */
+  .all{margin-top:36px;scroll-margin-top:110px}
+  .all h2{font-size:18px;letter-spacing:-.02em;margin:0 0 2px}
+  .all h3{font-size:14px;margin:18px 0 8px}
+  .dir{display:flex;flex-wrap:wrap;gap:6px}
+  .dir a{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:600;text-decoration:none}
+  .dir a:hover{border-color:var(--ink)}
+  .dir span{color:var(--mute);font-weight:500;margin-left:3px}
   .nodrop{font-size:12.5px;color:var(--mute);margin:0}
 
   .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 12px}
@@ -116,6 +129,7 @@
     .intro{padding-top:16px;padding-bottom:8px}
     .lead{font-size:13.5px}
     .pct{font-size:20px} .now{font-size:16px}
+    .all{scroll-margin-top:64px}
   }
   @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 </style>
@@ -141,6 +155,7 @@
   <div class="wrap">
     <p class="caption" id="caption"></p>
     <div class="grid" id="cats"><p class="empty">가격 기록을 불러오는 중입니다.</p></div>
+    <!--HUB_DIR-->
     <footer>가격은 확인 시각 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. <a class="policy" href="about.html">사이트 소개</a> <button class="policy" data-policy>개인정보 처리방침</button></footer>
   </div>
 </main>
@@ -445,6 +460,12 @@ function render(cards) {
 
 let TAB = '';
 
+// 맨 아래 '전체 상품 보기'에 넣어 둔 카테고리 링크 (사이트를 만들 때 build_site.py가 넣음)
+function allLink(name) {
+  const a = [...document.querySelectorAll('#all a[data-cat]')].find(x => x.dataset.cat === name);
+  return a ? ` <a href="${esc(a.getAttribute('href'))}">기록 중인 ${Number(a.dataset.n).toLocaleString('ko-KR')}개 모두 보기</a>` : '';
+}
+
 function showTab(key) {
   TAB = key;
   const box = document.getElementById('cats'), cap = document.getElementById('caption');
@@ -461,7 +482,7 @@ function showTab(key) {
   } else {
     const s = VIEW.all.find(x => x.name === key);
     if (!s) return;
-    cap.textContent = `${s.name}에서 내린 상품 ${s.total}개 중 많이 내린 순서입니다.`;
+    cap.innerHTML = `${esc(s.name)}에서 내린 상품 ${s.total}개 중 많이 내린 순서입니다.${allLink(s.name)}`;
     box.innerHTML = s.list.slice(0, CONFIG.TAB_MAX).map(e => cardHtml(e, false)).join('');
     track('category_tab', { category: key });
   }
@@ -526,6 +547,8 @@ async function loadStatic() {
 
 async function load() {
   const demo = new URLSearchParams(location.search).has('demo');
+  const toAll = location.hash === '#all';                 // '전체 상품 보기'에서 목록에 들어갔다가 뒤로 온 경우 등
+  if (toAll) history.scrollRestoration = 'manual';         // 브라우저가 옛 위치로 되돌리지 않게 하고, 다 그린 뒤 그 자리로 간다
   let cards;
   try {
     if (demo) { const bar = document.getElementById('demoBar'); bar.textContent = '시연용 가상 데이터입니다. 실제 가격이 아닙니다.'; bar.style.display = 'block'; cards = demoData(); }
@@ -538,6 +561,7 @@ async function load() {
   const last = cards.map(c => c.last_checked).filter(Boolean).sort().pop();
   document.getElementById('updated').textContent = last ? `마지막 확인 ${ago(last)}` : '기록 없음';
   render(cards);
+  if (toAll) document.getElementById('all')?.scrollIntoView();
 }
 
 /* ---------- 시연용 가상 데이터 (?demo 일 때만) ---------- */

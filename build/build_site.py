@@ -2,7 +2,8 @@
 
 Supabase의 공개(읽기 전용) 키로 상품·판매처·일별 가격을 읽어
   - p/<id>.html   : 상품별 가격 기록 페이지 (검색 유입용)
-  - c/<slug>.html : 카테고리별 가격 내린 상품 페이지
+  - c/<slug>.html : 카테고리별 페이지 (오늘 내린 상품 먼저, 그다음 기록 중인 나머지 전부)
+  - ali/b/<slug>.html : 알리 브랜드별 페이지, ali/tax.html : 관부가세가 붙는 알리 상품만 모은 페이지
   - data/cards.json : 대문(index.html)이 읽는 데이터 (방문자마다 Supabase를 부르지 않도록)
   - data/archive.json : 최근 60일 안에 본 상품 기록 (쿠팡 베스트 목록에서 빠져도 페이지 유지)
   - sitemap.xml, robots.txt
@@ -22,6 +23,7 @@ import html
 import json
 import time
 import os
+import posixpath
 import re
 import shutil
 import sys
@@ -91,6 +93,46 @@ CAT_SLUG = {
 
 
 # ---------------------------------------------------------------- 데이터
+# 알리 세부 분류: 이만큼은 있어야 목록에서 따로 묶는다 (작은 것은 '그 밖의 상품')
+SUB_MIN = 8
+MIXED_SUB = {"사냥", "스마트 공공 안전 시스템"}      # 서로 다른 물건이 섞여 있어 이름을 붙이지 않는다
+SUB_LABEL = {                                          # 알리 번역이 어색하거나 실제 담긴 물건과 안 맞는 이름만 바꾼다
+    "휴대용 오디오 & 영상": "이어폰·휴대용 오디오", "사진기 & 사진": "카메라·렌즈·촬영 용품", "게임 및 액세서리": "게임기·컨트롤러",
+    "스마트 전자": "스마트홈·웨어러블", "액세서리 및 용품": "케이블·배터리·액세서리", "홈 오디오 & 비디오 장비": "앰프·스피커·홈 오디오",
+    "컴퓨터 주변 장치": "키보드·마우스·주변기기", "네트워킹": "네트워크 장비", "3D 프린트": "3D 프린터 용품",
+    "자전거": "자전거 용품", "피트니스 & 바디 빌딩": "운동 용품", "휴대용 조명": "손전등·헤드램프",
+    "가전제품 부품": "가전 부품·소모품", "개인 관리 가전": "욕실·개인 관리 가전", "청소 용품": "청소기·청소 용품",
+    "자동차 전자 제품": "블랙박스·차량 전자기기", "RV 부품 및 액세서리": "RV·차량 용품", "인테리어 액세서리": "차량 실내 용품",
+    "휴대 전화 액세서리 및 부품": "충전기·케이블·부품", "휴대폰 케이스 및 커버": "휴대폰 케이스",
+    "가족 지능 시스템": "스마트홈 센서·스위치", "생활용품 보수용품": "도어락·보수 용품",
+    "ACG 상품": "애니·게임 굿즈", "플레이 차량 및 모델": "모형 자동차",
+    "Mobile Phone 부": "휴대폰 부품·수리 용품", "워키 토키 액세서리 및 부품": "무전기 용품", "이동 전화": "스마트폰",
+    "연마 도구 및 연마재": "연마 용품", "측정 및 분석 장비": "측정 도구", "남자 가방": "남성 가방", "섭식": "수유·이유식 용품",
+    "비상 안전 용품": "안전·전술 용품", "건물 자동화 접근": "감지기·출입 통제", "시계 액세서리": "시계 부품·시곗줄",
+    "회화 용품": "미술 용품", "축제 & 파티 용품": "파티 용품", "네일아트 & 도구": "네일 용품",
+}
+
+
+def sub_label(name: str | None) -> str:
+    name = (name or "").replace("(신규)", "").strip()
+    if name in MIXED_SUB:
+        return ""
+    return SUB_LABEL.get(name) or re.sub(r"\s+(?:&|및)\s+|\s*,\s*", "·", name)
+
+
+def group_items(items: list, key, least: int) -> list[tuple[str, list]]:
+    """목록을 이름별로 묶는다: 큰 묶음부터, 작은 것은 '그 밖의 상품'. 나눌 게 없으면 이름 없는 묶음 하나. 안의 순서는 그대로."""
+    by: dict[str, list] = {}
+    for x in items:
+        by.setdefault(key(x), []).append(x)
+    big = sorted(((k, v) for k, v in by.items() if k and len(v) >= least), key=lambda kv: -len(kv[1]))
+    if len(big) < 2:
+        return [("", items)]
+    named = {k for k, _ in big}
+    small = [x for x in items if key(x) not in named]
+    return big + ([("그 밖의 상품", small)] if small else [])
+
+
 def http_json(url: str, headers: dict | None = None, timeout: int = 60):
     req = urllib.request.Request(url, headers=headers or {})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -428,7 +470,7 @@ def chart_svg(c: dict) -> str:
 
 def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", home: str | None = None, noindex: bool = False) -> str:
     """prefix = 사이트 뿌리까지 경로, home = 지금 구역 첫 화면까지 경로."""
-    home = prefix + CUR.base if home is None else home
+    home = (prefix + CUR.base if home is None else home) or "./"     # 빈 주소는 '지금 이 페이지'라 첫 화면으로 못 간다
     if noindex:
         extra = '<meta name="robots" content="noindex,follow" />\n' + extra
     return f"""<!DOCTYPE html>
@@ -451,7 +493,7 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]');if(a)gtag('event','affiliate_click',{{mall:'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
 </head>
 <body>
-<header><div class="wrap top"><a class="logo" href="{prefix}">PRICE <b>VERIFY</b></a><a class="home" href="{home}">{CUR.short} 가격 내린 상품</a></div>
+<header><div class="wrap top"><a class="logo" href="{prefix or './'}">PRICE <b>VERIFY</b></a><a class="home" href="{home}">{CUR.short} 가격 내린 상품</a></div>
 <div class="wrap disclose">{e(CUR.disclose)}</div></header>
 <main class="wrap">
 """
@@ -553,7 +595,9 @@ def faq_html(c: dict, cur, stale: bool, tax: dict | None = None) -> str:
     return f'<section class="faq"><h2>자주 묻는 질문</h2><dl>{items}</dl></section>'
 
 
-def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, updated: str, stale: bool) -> str:
+def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, updated: str, stale: bool,
+                 pages: set = frozenset()) -> str:
+    """pages = 이 구역에 실제로 있는 카테고리·브랜드 페이지 ('c/kitchen', 'b/ugreen')."""
     pid = page_id(c["id"])
     cur = o.get("base_price")
     cat = cat_name(c)
@@ -578,9 +622,11 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     checked = kst_time(o.get("checked_at"))
     rel = "".join(mini_card(rc, ro, rd, "../") for rc, ro, rd in related)
     claim = claim_html(c, cur) if not stale else ""
-    brand = (f' · <a href="../b/{e(c["brand"])}.html">{e(c.get("brand_name") or c["brand"])}</a>'
-             if CUR is ALI and c.get("brand") else "")
-    body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › <a href="../c/{cat_slug(cat)}.html">{e(cat)}</a>{brand}</nav>
+    crumbs = [("c/" + cat_slug(cat), cat)]
+    if CUR is ALI and c.get("brand"):
+        crumbs.append(("b/" + page_id(c["brand"]), c.get("brand_name") or c["brand"]))
+    crumb = " · ".join(f'<a href="../{e(k)}.html">{e(v)}</a>' if k in pages else e(v) for k, v in crumbs)
+    body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › {crumb}</nav>
 <article class="product">
   <div class="pic">{img}</div>
   <div class="info">
@@ -621,24 +667,60 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     return head(title, desc, canonical, root, og + json_ld(c, o, cat, canonical, site, stale), home="../", noindex=NOINDEX) + body + foot(root, updated)
 
 
-def category_page(cat: str, items: list, site: str, updated: str, has_drops: bool = True,
-                  slug: str | None = None, kind: str = "c") -> str:
+def cards_grid(items: list, prefix: str) -> str:
+    return f'<div class="minis grid">{"".join(mini_card(x[0], x[1], x[2], prefix) for x in items)}</div>'
+
+
+def sections(groups: list, prefix: str) -> str:
+    """묶음마다 제목을 달고, 둘 이상이면 맨 위에 바로 가기를 둔다. groups: [(이름, 목록)]"""
+    jump = "".join(f'<a href="#s{i}">{e(k)} <span>{len(v):,}</span></a>' for i, (k, v) in enumerate(groups, 1))
+    return (f'<nav class="jump" aria-label="바로 가기">{jump}</nav>\n' if len(groups) > 1 else "") + "\n".join(
+        f'<h2 id="s{i}">{e(k)} <span>{len(v):,}개</span></h2>\n{cards_grid(v, prefix)}' for i, (k, v) in enumerate(groups, 1))
+
+
+def category_page(cat: str, drops: list, rest: list, site: str, updated: str, slug: str | None = None, kind: str = "c") -> str:
+    """카테고리(c)·브랜드(b) 페이지: 오늘 내린 상품 먼저, 그다음 기록 중인 나머지 전부."""
     slug = slug or cat_slug(cat)
     canonical = f"{site}/{CUR.base}{kind}/{slug}.html"
+    n = len(drops) + len(rest)
     word = f"{cat} 알리 상품" if kind == "b" else f"{cat} 가격 내린 {CUR.short} 상품"
     title = (f"{cat} 알리익스프레스 가격 기록 · 오늘 내린 상품 | PRICE VERIFY" if kind == "b"
              else f"{word} · 오늘 할인 순 | PRICE VERIFY")
-    top = ", ".join(c["title"][:20] for c, _, _ in items[:3])
-    desc = (f"{CUR.short} {cat} 상품 가격을 매일 기록해 오늘 내린 상품만 모았습니다. {top} 등 {len(items)}개." if has_drops
-            else f"{CUR.short} {cat} 상품 가격을 매일 기록합니다. {top} 등.")
-    cards = "".join(mini_card(c, o, d, "../") for c, o, d in items)
-    body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › {e(cat)}</nav>
-<h1>{e(word if kind == "b" else cat + " 가격 내린 " + CUR.short + " 상품")}</h1>
-<p class="lead">{'매일 기록한 가격과 비교해 내린 상품을 많이 내린 순서로 보여 줍니다.' if has_drops else '오늘은 이 카테고리에서 가격이 내린 상품이 없습니다. 최근 가격을 기록 중인 상품입니다.'} 상품을 누르면 가격 기록을 볼 수 있습니다.</p>
-<div class="minis grid">{cards}</div>
+    top = ", ".join(c["title"][:20] for c, _, _ in (drops or rest)[:3])
+    desc = f"{CUR.short} {cat} 상품 {n:,}개의 가격을 매일 기록합니다. " + (f"오늘 내린 상품 {len(drops)}개: {top} 등." if drops else f"{top} 등.")
+    lead = f"상품 {n:,}개의 가격을 매일 기록합니다. " + (
+        f"오늘은 그중 {len(drops)}개가 내렸습니다." if drops else "오늘은 가격이 내린 상품이 없습니다.") + " 상품을 누르면 가격 기록을 볼 수 있습니다."
+    groups = [("오늘 내린 상품", drops)] if drops else []
+    if rest:
+        kinds = group_items(rest, lambda x: sub_label(x[0].get("sub")), SUB_MIN) if kind == "c" else [("", rest)]
+        groups += [(k or ("그 밖에 기록 중인 상품" if drops else "기록 중인 상품"), v) for k, v in kinds]
+    body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › <a href="../#all">전체 상품</a> › {e(cat)}</nav>
+<h1>{e(word)}</h1>
+<p class="lead">{lead}</p>
+{sections(groups, '../')}
 """
     root = "../" + ("../" if CUR.base else "")
     return head(title, desc, canonical, root, og_card(site), home="../", noindex=NOINDEX) + body + foot(root, updated)
+
+
+def tax_page(items: list, site: str, updated: str) -> str:
+    """관부가세가 붙는(붙을 수 있는) 알리 상품만, 카테고리별로. items: [(c, o, d, t)]"""
+    over = sum(1 for x in items if x[3]["s"] == "tax")
+    near = len(items) - over
+    line = f"150달러({customs.limit_won(RATE)})"
+    title = "관부가세 포함 알리 상품 가격 모음 | PRICE VERIFY"
+    desc = (f"알리익스프레스에서 {line}를 넘어 관세와 부가세가 붙는 상품 {over}개의 가격을 세금까지 더한 예상 금액으로 보여 줍니다. "
+            f"{customs.rate_note(RATE)} 기준, 매일 새로 계산합니다.")
+    lead = (f"알리에서 물건값이 {line}를 넘으면 통관할 때 관부가세를 따로 냅니다. 기록 중인 상품에서 세금이 붙는 {over}개"
+            + (f"와 기준 금액 근처인 {near}개" if near else "") + "를 모아, 세금까지 더한 예상 금액을 같이 적었습니다.")
+    groups = [(k or "관부가세가 붙는 상품", v) for k, v in group_items(items, lambda x: cat_name(x[0]), 3)]
+    body = f"""<nav class="crumb"><a href="./">알리 첫 화면</a> › 관부가세 포함 가격</nav>
+<h1>관부가세까지 더한 알리 상품 가격</h1>
+<p class="lead">{e(lead)} <a href="../about.html#tax">계산 방법</a></p>
+{sections(groups, '')}
+"""
+    return (head(title, desc, f"{site}/{CUR.base}tax.html", "../", og_card(site), home="./", noindex=NOINDEX)
+            + body + foot("../", updated))
 
 
 def claim_html(c: dict, cur) -> str:
@@ -732,6 +814,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     ali_public = ali_days >= ALI_MIN_DAYS or os.environ.get("ALI_PUBLIC") == "1"
 
     urls: list[tuple] = []
+    live: set[str] = set()       # 지금 가격이 있는 상품 페이지 (첫 화면에서 갈 수 있어야 한다)
     stats = {}
     for mall, arch in ((COUPANG, archive), (ALI, ali_archive or {})):
         CUR = mall
@@ -739,10 +822,11 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
         if mall is ALI and not ali_cards:
             stats["ali"] = {"fresh": 0}
             continue
-        st, u = build_section(cards_raw, arch, site, out, now, nav=ali_public)
+        st, u, ids = build_section(cards_raw, arch, site, out, now, nav=ali_public)
         stats[mall.key] = st
         if not NOINDEX:
             urls += u
+            live |= ids
     CUR, NOINDEX = COUPANG, False
 
     today = now.strftime("%Y-%m-%d")
@@ -761,7 +845,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     (out / "sitemap.xml").write_text("\n".join(sm), encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /ali/callback/\nSitemap: {site}/sitemap.xml\n", encoding="utf-8")
     flat = dict(stats.get("coupang") or {})
-    flat.update(sitemap=len(urls), ali=stats.get("ali"), ali_public=ali_public, ali_days=ali_days)
+    flat.update(sitemap=len(urls), ali=stats.get("ali"), ali_public=ali_public, ali_days=ali_days, links=check_links(out, live))
     return flat
 
 
@@ -788,11 +872,32 @@ def hub_summary(entries: list, by_cat: dict) -> str:
     return f'<p class="summary">{text}</p>'
 
 
-def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str) -> str:
-    """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동을 넣는다."""
+def hub_links(n_all: int, n_tax: int) -> str:
+    """요약 바로 아래 단추: 오늘 안 내린 상품과 관부가세 붙는 상품도 첫 화면에서 찾아갈 수 있게 한다."""
+    if not n_all:
+        return ""
+    tax = '<a href="tax.html">관부가세 포함 가격 보기</a>' if n_tax else ""
+    return f'<p class="go"><a href="#all">전체 상품 보기</a>{tax}</p>'
+
+
+def hub_dir(cats: list, brands: list) -> str:
+    """첫 화면 맨 아래: 카테고리·브랜드별 전체 목록으로 가는 링크. cats: [(이름, 개수)], brands: [(주소용 이름, 이름, 개수)]"""
+    if not cats:
+        return ""
+    row = "".join(f'<a href="c/{cat_slug(k)}.html" data-cat="{e(k)}" data-n="{n}">{e(k)} <span>{n:,}</span></a>' for k, n in cats)
+    out = f'<h2>전체 상품 보기</h2>\n<p class="caption">오늘 내리지 않은 상품까지 모두 있습니다.</p>\n<nav class="dir" aria-label="카테고리별 전체 상품">{row}</nav>'
+    if brands:
+        row = "".join(f'<a href="b/{page_id(s)}.html">{e(k)} <span>{n:,}</span></a>' for s, k, n in brands)
+        out += f'\n<h3>브랜드</h3>\n<nav class="dir" aria-label="브랜드별 전체 상품">{row}</nav>'
+    return f'<section class="all" id="all">\n{out}\n</section>'
+
+
+def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str, links: str = "", directory: str = "") -> str:
+    """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·전체 목록 링크를 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
-    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat))
+    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat) + links)
+    s = s.replace("<!--HUB_DIR-->", directory)
     if CUR is ALI:
         reps = [
             ("<title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE VERIFY</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE VERIFY</title>"),
@@ -824,7 +929,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
     return s.replace("</title>\n", "</title>\n" + tags, 1)
 
 
-def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, now: datetime, nav: bool) -> tuple[dict, list]:
+def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, now: datetime, nav: bool) -> tuple[dict, list, set]:
     today = now.strftime("%Y-%m-%d")
     updated = now.strftime("%Y-%m-%d %H:%M (한국 시간)")
     cutoff = (now - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d")
@@ -846,7 +951,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         (base / d).mkdir(parents=True, exist_ok=True)
 
     newest = newest_check((c.get("offers") or [None])[0] for c in fresh.values())
-    entries, aged_drops = [], 0
+    entries, aged_drops, taxed = [], 0, []
     taxes: dict[str, dict] = {}      # 알리 관부가세 문구. 첫 화면(index.html)은 cards.json에 든 이 문구를 그대로 보여 준다
     for pid, c in merged.items():
         o = (c.get("offers") or [None])[0]
@@ -863,6 +968,8 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             aged_drops += d is not None
             d, cv = None, dict(cv, aged=True)
         entries.append((pid, cv, o, d, stale))
+        if t and t["s"] in ("tax", "edge"):
+            taxed.append((cv, o, d, t))
 
     by_cat: dict[str, list] = {}
     for pid, c, o, d, stale in entries:
@@ -871,41 +978,44 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
     for lst in by_cat.values():
         lst.sort(key=lambda x: (-x[2]["pct"], -x[2]["amount"]))
 
-    urls = [(surl, today)]
-    for pid, c, o, d, stale in entries:
-        cat = cat_name(c)
-        related = [x for x in by_cat.get(cat, []) if str(x[0]["id"]) != pid][:6]
-        (base / "p" / f"{page_id(pid)}.html").write_text(product_page(c, o, d, related, site, updated, stale), encoding="utf-8")
-    urls += [(f"{site}/{CUR.base}p/{u.rsplit('/p/', 1)[1]}", d) for u, d in
-             sitemap_products(entries, site, today, CUR.sitemap_products)]
+    # 기록 중인 상품 전부를 카테고리·브랜드로 나눈다: 오늘 내린 상품(많이 내린 순) 먼저, 나머지는 알리는 많이 팔린 순·쿠팡은 기록 긴 순
+    def split(lst: list) -> tuple[list, list]:
+        down = sorted((x for x in lst if x[2]), key=lambda x: (-x[2]["pct"], -x[2]["amount"]))
+        rest = sorted((x for x in lst if not x[2]), key=lambda x: (-(x[0].get("volume") or 0), -(x[0].get("days_observed") or 0), str(x[0]["id"])))
+        return down, rest
+
     all_cats: dict[str, list] = {}
+    by_brand: dict[str, list] = {}
     for pid, c, o, d, stale in entries:
         if not stale:
             all_cats.setdefault(cat_name(c), []).append((c, o, d))
-    for cat in set(all_cats) | set(by_cat):
-        items = by_cat.get(cat) or sorted(all_cats.get(cat, []), key=lambda x: -(x[0].get("days_observed") or 0))[:24]
-        (base / "c" / f"{cat_slug(cat)}.html").write_text(
-            category_page(cat, items, site, updated, has_drops=bool(by_cat.get(cat))), encoding="utf-8")
-        urls.append((f"{surl}c/{cat_slug(cat)}.html", today))
-
-    brands = 0
-    if CUR is ALI:   # 브랜드별 페이지: 내린 상품 먼저, 그다음 판매량 순
-        by_brand: dict[str, list] = {}
-        for pid, c, o, d, stale in entries:
-            if not stale and c.get("brand"):
+            if CUR is ALI and c.get("brand"):
                 by_brand.setdefault(c["brand"], []).append((c, o, d))
-        for slug, lst in by_brand.items():
-            if len(lst) < 3:
-                continue
-            lst.sort(key=lambda x: (x[2] is None, -(x[2] or {}).get("pct", 0), -(x[0].get("volume") or 0)))
-            name = lst[0][0].get("brand_name") or slug
-            (base / "b" / f"{page_id(slug)}.html").write_text(
-                category_page(name, lst[:40], site, updated, has_drops=any(x[2] for x in lst), slug=page_id(slug), kind="b"),
-                encoding="utf-8")
-            urls.append((f"{surl}b/{page_id(slug)}.html", today))
-            brands += 1
+    by_brand = {k: v for k, v in by_brand.items() if len(v) >= 3}
+    cat_list = sorted(((k, len(v)) for k, v in all_cats.items()), key=lambda x: (-x[1], x[0]))
+    brand_list = sorted(((k, v[0][0].get("brand_name") or k, len(v)) for k, v in by_brand.items()), key=lambda x: (-x[2], x[1]))
+    pages = {"c/" + cat_slug(k) for k in all_cats} | {"b/" + page_id(k) for k in by_brand}
 
-    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl, site), encoding="utf-8")
+    urls = [(surl, today)]
+    for pid, c, o, d, stale in entries:
+        related = [x for x in by_cat.get(cat_name(c), []) if str(x[0]["id"]) != pid][:6]
+        (base / "p" / f"{page_id(pid)}.html").write_text(product_page(c, o, d, related, site, updated, stale, pages), encoding="utf-8")
+    urls += [(f"{site}/{CUR.base}p/{u.rsplit('/p/', 1)[1]}", d) for u, d in
+             sitemap_products(entries, site, today, CUR.sitemap_products)]
+    for cat, _n in cat_list:
+        (base / "c" / f"{cat_slug(cat)}.html").write_text(category_page(cat, *split(all_cats[cat]), site, updated), encoding="utf-8")
+        urls.append((f"{surl}c/{cat_slug(cat)}.html", today))
+    for key, name, _n in brand_list:
+        (base / "b" / f"{page_id(key)}.html").write_text(
+            category_page(name, *split(by_brand[key]), site, updated, slug=page_id(key), kind="b"), encoding="utf-8")
+        urls.append((f"{surl}b/{page_id(key)}.html", today))
+    if taxed:
+        down, rest = split(taxed)
+        (base / "tax.html").write_text(tax_page(down + rest, site, updated), encoding="utf-8")
+        urls.append((f"{surl}tax.html", today))
+
+    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl, site, hub_links(len(fresh), len(taxed)),
+                                              hub_dir(cat_list, brand_list)), encoding="utf-8")
     (base / "data" / "cards.json").write_text(json.dumps(
         # 첫 화면은 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
         {"generated_at": now.isoformat(), "tracked": len(fresh),
@@ -917,12 +1027,44 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
     if CUR is ALI:
         (base / "data" / "customs.json").write_text(json.dumps(RATE), encoding="utf-8")
     st = {"fresh": len(fresh), "pages": len(entries), "stale": sum(1 for x in entries if x[4]),
-          "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values()), "brands": brands, "aged_drops": aged_drops}
+          "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values()), "brands": len(brand_list), "aged_drops": aged_drops}
     if CUR is ALI:
         kinds = [t["s"] for t in taxes.values()]
         st["tax"] = {k: kinds.count(k) for k in ("tax", "edge", "free", "kr")}
         st["usd"] = RATE["usd"]
-    return st, urls
+    return st, urls, {f"{CUR.base}p/{page_id(pid)}.html" for pid, _c, _o, _d, stale in entries if not stale}
+
+
+def check_links(out: Path, must: set[str]) -> dict:
+    """첫 화면에서 링크만 눌러 다녀 본다: 끊긴 링크, 첫 화면에서 갈 길이 없는 상품(지금 가격이 있는 것)을 센다."""
+    seen: set[str] = set()
+    broken: dict[str, str] = {}
+    queue = ["index.html"]
+    while queue:
+        rel = queue.pop()
+        if rel in seen:
+            continue
+        seen.add(rel)
+        page = re.sub(r"<script\b.*?</script>", "", (out / rel).read_text(encoding="utf-8"), flags=re.S)
+        ids = set(re.findall(r'\sid="([^"]+)"', page))
+        for href in set(re.findall(r'<a\b[^>]*?\shref="([^"]*)"', page)):
+            href = html.unescape(href)
+            if re.match(r"[a-z][a-z0-9+.-]*:|//", href):
+                continue
+            path = href.split("#")[0].split("?")[0]
+            if not path:                      # 같은 페이지 안 이동(#…)은 그 자리가 있어야 하고, 빈 주소는 잘못된 링크
+                if href[1:] not in ids:
+                    broken.setdefault(href, rel)
+                continue
+            to = posixpath.normpath(posixpath.join(posixpath.dirname(rel), urllib.parse.unquote(path)))
+            if (out / to).is_dir():
+                to = posixpath.normpath(posixpath.join(to, "index.html"))
+            if (out / to).is_file():
+                queue.append(to)
+            else:
+                broken.setdefault(href, rel)
+    lost = sorted(must - seen)
+    return {"broken": len(broken), "unreached": len(lost), "sample": [f"{k} (← {v})" for k, v in list(broken.items())[:3]] + lost[:3]}
 
 
 def main() -> int:
@@ -943,6 +1085,9 @@ def main() -> int:
     stats = build(cards, archive, site, out, ali_archive, rate)
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     print(json.dumps(dict(stats, site_mb=round(size / 1e6, 1)), ensure_ascii=False))
+    lk = stats["links"]
+    if lk["broken"] or lk["unreached"]:
+        print(f"::warning::끊긴 링크 {lk['broken']}개, 첫 화면에서 갈 수 없는 상품 {lk['unreached']}개: {' / '.join(lk['sample'])}")
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             a = stats.get("ali") or {}
@@ -951,7 +1096,8 @@ def main() -> int:
                     f"- 알리: 상품 {a.get('fresh', 0)}개, 내린 상품 {a.get('drops', 0)}개, 브랜드 페이지 {a.get('brands', 0)}개, "
                     f"기록 최장 {stats['ali_days']}일 → {'공개' if stats['ali_public'] else '비공개(검색 제외·첫 화면 연결 안 함)'}\n"
                     f"- 관부가세: {customs.rate_note(RATE)}, 과세 {(a.get('tax') or {}).get('tax', 0)}개 · 경계 {(a.get('tax') or {}).get('edge', 0)}개 · "
-                    f"국내 발송 {(a.get('tax') or {}).get('kr', 0)}개\n")
+                    f"국내 발송 {(a.get('tax') or {}).get('kr', 0)}개\n"
+                    f"- 링크 점검: 끊긴 링크 {lk['broken']}개, 첫 화면에서 갈 수 없는 상품 {lk['unreached']}개\n")
     return 0
 
 
