@@ -729,7 +729,7 @@ def hub_summary(entries: list, by_cat: dict) -> str:
     return f'<p class="summary">{text}</p>'
 
 
-def hub_page(entries: list, by_cat: dict, nav: bool, root: str) -> str:
+def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str = "") -> str:
     """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동을 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
@@ -755,6 +755,8 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str) -> str:
             s = s.replace(a, b)
         if NOINDEX:
             s = s.replace('<meta name="viewport"', '<meta name="robots" content="noindex,follow" />\n<meta name="viewport"', 1)
+    if url:      # 쓰레드·텔레그램·카톡 표시가 붙은 주소(?utm_…, ?t, ?k)로 들어와도 검색엔진이 첫 화면 하나로 보게 한다
+        s = s.replace("</title>\n", f'</title>\n<link rel="canonical" href="{e(url)}" />\n', 1)
     return s
 
 
@@ -834,7 +836,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             urls.append((f"{surl}b/{page_id(slug)}.html", today))
             brands += 1
 
-    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root), encoding="utf-8")
+    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl), encoding="utf-8")
     (base / "data" / "cards.json").write_text(json.dumps(
         # 첫 화면은 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
         {"generated_at": now.isoformat(), "tracked": len(fresh),
