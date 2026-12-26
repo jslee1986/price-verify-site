@@ -46,7 +46,6 @@ table{width:100%;border-collapse:collapse;background:var(--card);border-radius:1
 th,td{padding:8px 12px;border-bottom:1px solid var(--line);text-align:right}
 th{color:var(--sub);font-weight:500;text-align:left}
 .hist{max-width:420px}
-.blog{margin:14px 0 0;font-size:14.5px;line-height:1.6}
 .minis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
 .minis.grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 .mini{display:flex;flex-direction:column;gap:4px;background:var(--card);border-radius:12px;padding:10px;text-decoration:none;min-width:0}
