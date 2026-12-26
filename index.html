@@ -40,23 +40,37 @@
   .summary b{color:var(--ink)}
   .claim{font-size:12px;color:var(--mute);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .claim.tx{color:#8a5a00;white-space:normal;overflow:visible;word-break:keep-all}
-  .taxbox{font-size:12.5px;line-height:1.55;color:var(--mute);margin:8px 0}
-  .taxbox.on{background:#fff5da;color:#8a5a00;border-radius:10px;padding:8px 11px}
-  .taxbox b{font-size:14px}
+  .taxbox{background:#f3f4f6;color:var(--sub);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.55;word-break:keep-all}
+  .taxbox b{display:block;font-size:14px;color:var(--ink)}
+  .taxbox.on{background:var(--warn-soft);color:var(--warn)}
+  .taxbox.on b{color:var(--warn)}
+  .taxbox .sum{font-size:22px;line-height:1.3;letter-spacing:-.03em}
 
   /* 카테고리 탭: 할인 센 순서, 탭 옆 숫자 = 그 카테고리 상위 3개 평균 할인 */
   .tabs{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0 10px}
   .tabs .wrap{display:flex;flex-wrap:wrap;gap:6px}
   .tabs .wrap::-webkit-scrollbar{display:none}
-  .tab{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .tab{flex:0 0 auto;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:7px 13px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap;text-decoration:none}
   .tab span{color:var(--down);font-weight:700;margin-left:4px}
   .tab[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
   .tab[aria-selected="true"] span{color:#a9c1ff}
   .caption{font-size:13px;color:var(--mute);margin:2px 0 10px}
-  .nodrop{font-size:12.5px;color:var(--mute);margin:0}
+
+  /* 카테고리를 눌렀을 때: 종류 고르기, 안 내린 상품 제목, 더 보기 */
+  .kinds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+  .kinds:empty{display:none}
+  .kind{border:1px solid var(--line);background:none;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:600;color:var(--sub);cursor:pointer;white-space:nowrap}
+  .kind span{color:var(--mute);font-weight:500;margin-left:3px}
+  .kind[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+  .kind[aria-pressed="true"] span{color:#c3cad6}
+  .grid .rest{grid-column:1/-1;font-size:16px;letter-spacing:-.02em;margin:18px 0 0}
+  .grid .rest span{color:var(--mute);font-weight:500;margin-left:4px}
+  .morebtn{display:block;width:100%;max-width:360px;margin:18px auto 0;border:1.5px solid var(--ink);background:var(--card);border-radius:10px;padding:11px;font-size:14px;font-weight:700;cursor:pointer}
+  .morebtn[hidden]{display:none}
+  .morebtn:disabled{color:var(--mute);border-color:var(--line);cursor:default}
 
   .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 12px}
-  .card{background:var(--card);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+  .card{background:var(--card);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;min-width:0;cursor:pointer}
   .shot{position:relative;display:block;border:0;padding:0;background:var(--photo);cursor:pointer;aspect-ratio:1/1;width:100%}
   .shot img{width:100%;height:100%;object-fit:contain;display:block;mix-blend-mode:multiply}
   .flag{position:absolute;left:8px;top:8px;background:var(--down);color:#fff;font-size:11.5px;font-weight:700;padding:3px 7px;border-radius:6px}
@@ -81,11 +95,20 @@
   /* 상세 시트 */
   .sheet{position:fixed;inset:0;background:rgba(27,36,51,.5);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
   .sheet.open{display:flex}
-  .panel{background:#fff;border-radius:16px;max-width:460px;width:100%;padding:18px;display:flex;flex-direction:column;gap:12px;max-height:90vh;overflow:auto}
+  .panel{background:#fff;border-radius:16px;max-width:460px;width:100%;padding:16px;display:flex;flex-direction:column;gap:11px;max-height:90vh;overflow:auto;overscroll-behavior:contain}
+  .panel:focus{outline:none}
+  .panel>*{flex:0 0 auto}          /* 내용이 길 때 칸이 찌그러지지 않고 스크롤되게 */
   .panel h3{margin:0;font-size:16px;line-height:1.4}
-  .panel .x{align-self:flex-end;background:none;border:0;font-size:22px;cursor:pointer;color:var(--sub);line-height:1}
+  .panel .x{position:sticky;top:-6px;z-index:2;align-self:flex-end;width:34px;height:34px;margin:-6px -6px -39px 0;background:#fff;border:0;border-radius:50%;font-size:22px;cursor:pointer;color:var(--sub);line-height:1}
+  /* 박스 맨 위: 사진 옆에 이름과 가격 → 관부가세 → 구매 버튼까지 스크롤 없이 보이게 */
+  .item{display:grid;grid-template-columns:104px minmax(0,1fr);gap:12px;align-items:start}
+  .item img{width:104px;height:104px;object-fit:contain;background:var(--photo);border-radius:10px;mix-blend-mode:multiply}
+  .item.nopic{grid-template-columns:1fr}
+  .item h3{font-size:14.5px;font-weight:600;padding-right:30px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .item .nums{margin:6px 0 0;flex-wrap:wrap}
+  .item .now{font-size:20px}
   .panel .nums{margin:0}
-  .panel .btn{background:var(--ink);color:#fff;padding:10px}
+  .panel .btn{background:var(--ink);color:#fff;padding:12px;font-size:15px;margin:0;position:sticky;bottom:0;z-index:1}
   .chart{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
   .chart .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
   .chart svg{display:block;width:100%;overflow:visible}
@@ -116,6 +139,8 @@
     .intro{padding-top:16px;padding-bottom:8px}
     .lead{font-size:13.5px}
     .pct{font-size:20px} .now{font-size:16px}
+    .kinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -12px 10px;padding:0 12px}
+    .kinds::-webkit-scrollbar{display:none}
   }
   @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 </style>
@@ -137,15 +162,18 @@
     <p class="lead">쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.</p>
     <!--HUB_SUMMARY-->
   </div>
-  <nav class="tabs" aria-label="카테고리"><div class="wrap" id="tabs" role="tablist"></div></nav>
+  <nav class="tabs" aria-label="카테고리"><div class="wrap" id="tabs" role="tablist"><!--CAT_TABS--></div></nav>
   <div class="wrap">
     <p class="caption" id="caption"></p>
+    <div class="kinds" id="kinds" role="group" aria-label="종류"></div>
     <div class="grid" id="cats"><p class="empty">가격 기록을 불러오는 중입니다.</p></div>
+    <button class="morebtn" id="more" type="button" hidden>더 보기</button>
     <footer>가격은 확인 시각 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. <a class="policy" href="about.html">사이트 소개</a> <button class="policy" data-policy>개인정보 처리방침</button></footer>
   </div>
 </main>
 
-<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="panel" id="panel"></div></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="panel" id="panel" tabindex="-1"></div></div>
+<!--CAT_DATA-->
 
 <script>
 /* ===== 설정: Supabase 공개용(publishable) 키만 (service_role/secret 키 절대 금지) ===== */
@@ -156,7 +184,6 @@ const CONFIG = {
   LIMIT: 3000,
   CATS: 6,          // '전체'에 올릴 카테고리 수 (할인 센 순)
   PER_CAT: 3,       // '전체'에서 카테고리당 상품 수
-  TAB_MAX: 12,      // 카테고리 탭을 눌렀을 때 보여줄 최대 상품 수
   MIN_FULL: 3,      // 후보가 이보다 적으면 카테고리 점수를 낮춤
   MALL: '쿠팡',
   MALL_SHORT: '쿠팡',
@@ -279,6 +306,7 @@ function verdictOf(c, cur) {
   if ((c.days_observed || 0) < 7 || !c.window_avg) {
     return { cls: 'v-wait', text: '가격 기록을 모으는 중이라 아직 비싼지 싼지 판정하지 않습니다' };
   }
+  if (cur === c.window_min && c.window_max <= c.window_min) return { cls: 'v-mid', text: '기록하는 동안 가격이 그대로입니다' };
   if (cur <= c.window_min) return { cls: 'v-low', text: '지금 쌈 · 기록된 가격 중 최저' };
   const r = (cur - c.window_avg) / c.window_avg;
   if (r <= -0.05) return { cls: 'v-cheap', text: '평소보다 쌈' };
@@ -292,7 +320,7 @@ function mini(c) {
   if (pts.length < 2) return '';
   const W = 120, H = 26, P = 4, ps = pts.map(p => p.p);
   const lo = Math.min(...ps), hi = Math.max(...ps), rg = Math.max(1, hi - lo);
-  const X = i => P + i * (W - 2 * P) / (pts.length - 1), Y = p => H - P - (p - lo) / rg * (H - 2 * P);
+  const X = i => P + i * (W - 2 * P) / (pts.length - 1), Y = p => hi === lo ? H / 2 : H - P - (p - lo) / rg * (H - 2 * P);
   const line = pts.map((p, i) => `${X(i).toFixed(1)},${Y(p.p).toFixed(1)}`).join(' ');
   const lx = X(pts.length - 1).toFixed(1), ly = Y(pts[pts.length - 1].p).toFixed(1);
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#2a5bd7" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points="${line}"/><line x1="${lx}" y1="${ly}" x2="${lx}" y2="${ly}" stroke="#2a5bd7" stroke-width="7" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
@@ -307,10 +335,10 @@ function chart(c) {
   const lo = Math.min(...prices), hi = Math.max(...prices), range = Math.max(1, hi - lo);
   const t0 = Date.parse(pts[0].d), t1 = Date.parse(pts[pts.length - 1].d), span = Math.max(1, t1 - t0);
   const X = d => P + ((Date.parse(d) - t0) / span) * (W - P * 2);
-  const Y = p => H - P - ((p - lo) / range) * (H - P * 2);
+  const Y = p => hi === lo ? H / 2 : H - P - ((p - lo) / range) * (H - P * 2);      // 가격이 그대로면 가운데에 곧은 선
   const line = pts.map(p => `${X(p.d).toFixed(1)},${Y(p.p).toFixed(1)}`).join(' ');
   const last = pts[pts.length - 1];
-  const avg = c.window_avg && (c.days_observed || 0) >= 2
+  const avg = c.window_avg && (c.days_observed || 0) >= 2 && hi !== lo
     ? `<line x1="${P}" x2="${W - P}" y1="${Y(c.window_avg).toFixed(1)}" y2="${Y(c.window_avg).toFixed(1)}" stroke="#7b8494" stroke-width="1" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : '';
   return `<div class="chart">
     <div class="meta"><span>최고 ${won(Math.max(...pts.map(p => p.p)))}</span>${avg ? '<span>점선 = 30일 평균</span>' : ''}<span>최저 ${won(Math.min(...pts.map(p => p.p)))}</span></div>
@@ -332,13 +360,22 @@ function position(c, cur) {
   </div>`;
 }
 
+// 상품을 누르면 뜨는 박스: 사진·이름·가격 → 관부가세 포함 금액 → 제휴 링크 버튼이 먼저, 그래프와 표는 그 아래
 function detailHtml(e) {
   const { c, o, d } = e, cur = o.base_price, v = verdictOf(c, cur), enough = (c.days_observed || 0) >= 7;
-  return `<button class="x" aria-label="닫기" data-close>×</button>
-    <h3>${esc(c.title)}</h3>
-    <div class="nums">${d ? `<span class="pct">-${d.pct}%</span>` : ''}<span class="now">${won(cur)}</span></div>
-    ${d ? `<p class="was"><s>${won(d.ref)}</s>${esc(d.basis)}</p>` : '<p class="nodrop">지금은 기록보다 내린 가격이 아닙니다</p>'}
+  const pic = safeUrl(c.image_url || '');
+  return `<div class="item${pic === '#' ? ' nopic' : ''}">
+      ${pic === '#' ? '' : `<img src="${esc(pic)}" alt="" referrerpolicy="no-referrer">`}
+      <div>
+        <h3>${esc(c.title)}</h3>
+        <div class="nums">${d ? `<span class="pct">-${d.pct}%</span>` : ''}<span class="now">${won(cur)}</span></div>
+        ${d ? `<p class="was"><s>${won(d.ref)}</s>${esc(d.basis)}</p>` : ''}
+      </div>
+    </div>
     ${taxBox(c)}
+    <div class="verdict ${v.cls}">${v.text}</div>
+    <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
+       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 (${ago(o.checked_at)} 확인)</a>
     ${claimLine(c, cur)}
     ${c.excluded ? `<div class="optnote">옵션·용량이 지금과 다른 날의 기록 ${c.excluded}일은 같은 물건이 아니어서 비교에서 뺐습니다.</div>` : ''}
     ${chart(c)}
@@ -349,10 +386,7 @@ function detailHtml(e) {
       <tr><th>최근 30일 최저</th><td>${enough ? won(c.window_min) : '-'}</td></tr>
       <tr><th>최근 30일 최고</th><td>${enough ? won(c.window_max) : '-'}</td></tr>
       <tr><th>기록 시작</th><td>${c.observed_since ? md(c.observed_since) : '-'}</td></tr>
-    </table>
-    <div class="verdict ${v.cls}">${v.text}</div>
-    <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
-       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 (${ago(o.checked_at)} 확인)</a>`;
+    </table>`;
 }
 
 // 알리 상품의 관부가세 (문구는 사이트를 만들 때 build/customs.py가 계산해 c.tax에 넣어 둔다. 쿠팡은 없음)
@@ -360,8 +394,10 @@ function taxLine(c) {
   return c.tax && c.tax.card ? `<p class="claim tx">${esc(c.tax.card)}</p>` : '';
 }
 function taxBox(c) {
-  if (!c.tax || !c.tax.text) return '';
-  return `<p class="taxbox${c.tax.s === 'tax' || c.tax.s === 'edge' ? ' on' : ''}">${c.tax.sum ? `<b>관부가세 포함 예상 ${esc(c.tax.sum)}</b><br>` : ''}${esc(c.tax.text)}</p>`;
+  const t = c.tax;
+  if (!t || !t.text) return '';
+  if (t.sum) return `<div class="taxbox on">관부가세 포함 예상<b class="sum">${esc(t.sum)}</b>${esc(t.text)}</div>`;
+  return `<div class="taxbox${t.s === 'edge' ? ' on' : ''}"><b>${t.s === 'edge' ? '관부가세가 붙을 수 있음' : '관부가세 없음'}</b>${esc(t.text)}</div>`;
 }
 
 // 판매처가 적어 둔 정가 기준 '표시 할인'. 직접 기록한 가격과 나란히 보여 주려고 (값이 없으면 줄 자체가 없음)
@@ -376,9 +412,9 @@ let ENTRIES = new Map(), ALL = [];
 
 function cardHtml(e, showCat) {
   const { c, o, d } = e;
-  const low7 = isRecordLow(c, o.base_price);
+  const low7 = d && isRecordLow(c, o.base_price);          // 안 내린 상품은 가격이 그대로여도 '최저'가 되므로 배지를 붙이지 않음
   const days = (c.spark || []).length;
-  return `<article class="card">
+  return `<article class="card" data-detail="${esc(c.id)}">
     <button class="shot" data-detail="${esc(c.id)}" aria-label="${esc(c.title)} 가격 기록 보기">
       ${c.image_url ? `<img src="${esc(safeUrl(c.image_url))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}
       ${low7 ? '<span class="flag">7일 최저</span>' : ''}
@@ -388,8 +424,7 @@ function cardHtml(e, showCat) {
       <h3 class="title">${PAGES.has(String(c.id)) ? `<a href="p/${pageId(c.id)}.html">${esc(c.title)}</a>` : esc(c.title)}</h3>
       ${d ? `<div class="nums"><span class="pct">-${d.pct}%</span><span class="now">${won(o.base_price)}</span></div>
       <p class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s>${esc(d.basis)}</p>`
-        : `<div class="nums"><span class="now">${won(o.base_price)}</span></div>
-      <p class="nodrop">${(c.days_observed || 0) < 2 ? '기록을 막 시작한 상품입니다' : '지금은 기록보다 내린 가격이 아닙니다'}</p>`}
+        : `<div class="nums"><span class="now">${won(o.base_price)}</span></div>`}
       ${taxLine(c)}
       ${claimLine(c, o.base_price)}
       ${days >= 2 ? `<button class="trend" data-detail="${esc(c.id)}" aria-label="가격 기록 그래프 크게 보기">${mini(c)}</button>` : ''}
@@ -432,64 +467,134 @@ function buildCategories(cards) {
 
 let VIEW = { shown: [], all: [], total: 0 };
 
+/* ---------- 카테고리 = 이 화면 안의 목록: 오늘 내린 상품 먼저, 그다음 안 내린 상품까지 전부 ----------
+   안 내린 상품은 사이트를 만들 때 나눠 둔 파일(data/c/<카테고리>-<번호>.json)을 누를 때 이어서 불러온다. */
+const CAT = (() => { try { return JSON.parse(document.getElementById('catData').textContent); } catch (e) { return { part: 48, cats: [] }; } })();
+const $ = id => document.getElementById(id);
+const n0 = n => Number(n).toLocaleString('ko-KR');
+let STATIC = false;        // 미리 만든 데이터로 그렸는지 (아니면 DB에서 전부 읽은 상태라 파일 없이 ALL에서 고른다)
+let LIST = null;           // 지금 탭에서 이어 보여 줄 안 내린 상품
+
 function render(cards) {
   const { shown, all } = buildCategories(cards);
-  const candidates = all.reduce((s, c) => s + c.total, 0);
   VIEW = { shown, all, total: cards.length };
-  const tabs = [{ key: '', label: '전체' }].concat(all.slice(0, 12).map(s => ({ key: s.name, label: s.name, pct: Math.round(s.avg) })));
-  document.getElementById('tabs').innerHTML = tabs.map(t =>
-    `<button class="tab" role="tab" data-tab="${esc(t.key)}" aria-selected="false">${esc(t.label)}${t.pct ? `<span>-${t.pct}%</span>` : ''}</button>`).join('');
+  const slug = new Map(CAT.cats.map(c => [c.name, c.slug])), down = new Set(all.map(s => s.name));
+  const tabs = [{ key: '', label: '전체' }]
+    .concat(all.map(s => ({ key: s.name, label: s.name, pct: Math.round(s.avg) })))
+    .concat(CAT.cats.filter(c => !down.has(c.name)).map(c => ({ key: c.name, label: c.name })));
+  // 누르면 이 화면에서 목록만 바뀐다. 주소는 검색엔진·새 탭 열기용 카테고리 페이지
+  $('tabs').innerHTML = tabs.map(t => `<a class="tab" role="tab" href="${t.key && slug.has(t.key) ? `c/${esc(slug.get(t.key))}.html` : './'}" data-tab="${esc(t.key)}" aria-selected="false">${
+    esc(t.label)}${t.pct ? `<span>-${t.pct}%</span>` : ''}</a>`).join('');
   showTab('');
   track('top_categories', { cats: shown.map(s => s.name).join(',') });
 }
 
-let TAB = '';
-
-function showTab(key) {
-  TAB = key;
-  const box = document.getElementById('cats'), cap = document.getElementById('caption');
+function showTab(key, kind = '') {
+  const box = $('cats'), cap = $('caption');
   document.querySelectorAll('.tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === key)));
-  if (!VIEW.shown.length) {
-    cap.textContent = '';
-    box.innerHTML = `<p class="empty">오늘은 아직 가격이 내린 상품이 없습니다. ${esc(CONFIG.CHECKS)} 확인하니 잠시 뒤 다시 들러 주세요.</p>`;
+  LIST = null; $('more').hidden = true; $('kinds').innerHTML = '';
+  if (!key) {
+    if (!VIEW.shown.length) {
+      cap.textContent = '';
+      box.innerHTML = `<p class="empty">오늘은 아직 가격이 내린 상품이 없습니다. ${esc(CONFIG.CHECKS)} 확인하니 잠시 뒤 다시 들러 주세요.</p>`;
+      return;
+    }
+    const items = VIEW.shown.flatMap(s => s.top).sort((a, b) => b.d.pct - a.d.pct || b.d.amount - a.d.amount);
+    cap.textContent = `할인이 센 카테고리 ${VIEW.shown.length}곳에서 3개씩, 많이 내린 순서입니다. 카테고리를 누르면 안 내린 상품까지 모두 나옵니다.`;
+    box.innerHTML = items.map(e => cardHtml(e, true)).join('');
     return;
   }
-  if (!key) {
-    const items = VIEW.shown.flatMap(s => s.top).sort((a, b) => b.d.pct - a.d.pct || b.d.amount - a.d.amount);
-    cap.textContent = `할인이 센 카테고리 ${VIEW.shown.length}곳에서 3개씩, 많이 내린 순서입니다.`;
-    box.innerHTML = items.map(e => cardHtml(e, true)).join('');
-  } else {
-    const s = VIEW.all.find(x => x.name === key);
-    if (!s) return;
-    cap.textContent = `${s.name}에서 내린 상품 ${s.total}개 중 많이 내린 순서입니다.`;
-    box.innerHTML = s.list.slice(0, CONFIG.TAB_MAX).map(e => cardHtml(e, false)).join('');
-    track('category_tab', { category: key });
+  const cat = CAT.cats.find(c => c.name === key), kinds = (STATIC && cat && cat.kinds) || [];
+  const at = kinds.findIndex(k => k[0] === kind);
+  const mine = e => e.cat === key && (at < 0 || e.c.kind === kind);
+  const drops = ((VIEW.all.find(x => x.name === key) || {}).list || []).filter(mine);
+  const others = ALL.filter(e => !e.d && mine(e));       // 자정이 지나 화면 쪽 판정에서 빠진 상품, 또는 DB에서 바로 읽은 전체
+  const files = !STATIC || !cat ? 0 : at < 0 ? cat.rest : kinds[at][2];
+  const rest = files + others.length;
+  $('kinds').innerHTML = kinds.length ? [['전체', cat.n]].concat(kinds).map(([name, n], i) =>
+    `<button class="kind" type="button" data-kind="${i ? esc(name) : ''}" data-of="${esc(key)}" aria-pressed="${i === at + 1}">${esc(name)}<span>${n0(n)}</span></button>`).join('') : '';
+  cap.textContent = `${at < 0 ? key : kind} ${n0(drops.length + rest)}개의 가격을 기록하고 있습니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다.` : '오늘 내린 상품은 없습니다.'}`;
+  box.innerHTML = drops.map(e => cardHtml(e, false)).join('')
+    + (rest && drops.length ? `<h2 class="rest">오늘 안 내린 상품<span>${n0(rest)}개</span></h2>` : '');
+  if (rest) {
+    LIST = { base: cat ? (at < 0 ? cat.slug : `${cat.slug}.${at + 1}`) : '', files, next: 1, others, left: rest, seen: new Set(drops.map(e => String(e.c.id))) };
+    loadMore();
   }
+  if (at < 0) track('category_tab', { category: key });
 }
 
-/* ---------- 상세 열기/닫기 + 클릭 기록 ---------- */
-const sheet = document.getElementById('sheet'), panel = document.getElementById('panel');
+function fromFile(raw) {        // 같은 옵션 기록만 남기고 '안 내림'으로 판정까지 끝난 상품
+  const id = String(raw.id), had = ENTRIES.get(id);
+  if (had) return had;
+  const e = { c: raw, o: raw.offers[0], d: null, cat: CAT_ALIAS[raw.category] || raw.category || '기타' };
+  ENTRIES.set(id, e); PAGES.add(id);
+  return e;
+}
+
+async function loadMore() {
+  const L = LIST, btn = $('more');
+  if (!L) return;
+  btn.hidden = false; btn.disabled = true; btn.textContent = '불러오는 중';
+  const got = L.others.splice(0, CAT.part);
+  if (got.length < CAT.part && (L.next - 1) * CAT.part < L.files) {
+    try {
+      const r = await fetch(`data/c/${L.base}-${L.next}.json`, { cache: 'no-cache' });
+      if (!r.ok) throw new Error(r.status);
+      got.push(...(await r.json()).map(fromFile));
+      L.next++;
+    } catch (e) {
+      L.others.unshift(...got);
+      if (L === LIST) { btn.disabled = false; btn.textContent = '불러오지 못했습니다. 눌러서 다시 시도'; }
+      return;
+    }
+  }
+  if (L !== LIST) return;                                  // 그사이 다른 카테고리를 눌렀으면 버린다
+  L.left -= got.length;
+  const add = got.filter(e => !L.seen.has(String(e.c.id)));
+  add.forEach(e => L.seen.add(String(e.c.id)));
+  $('cats').insertAdjacentHTML('beforeend', add.map(e => cardHtml(e, false)).join(''));
+  btn.disabled = false; btn.hidden = L.left <= 0;
+  btn.textContent = `더 보기 (${n0(L.left)}개 남음)`;
+}
+
+/* ---------- 박스 열기/닫기 + 클릭 기록 ----------
+   휴대폰의 뒤로 가기로도 닫히게 열 때 방문 기록을 하나 쌓는다 (주소가 그대로라 애널리틱스 조회수에는 안 잡힘: 2026-12-26 확인) */
+const sheet = $('sheet'), panel = $('panel');
+function openBox(content) {
+  panel.innerHTML = `<button class="x" aria-label="닫기" data-close>×</button>${content}`;
+  if (!sheet.classList.contains('open')) { sheet.classList.add('open'); history.pushState({ box: 1 }, ''); }
+  panel.scrollTop = 0;
+  panel.focus({ preventScroll: true });
+}
+function closeBox() {
+  if (!sheet.classList.contains('open')) return;
+  sheet.classList.remove('open');
+  if (history.state && history.state.box) history.back();
+}
+window.addEventListener('popstate', () => sheet.classList.remove('open'));
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeBox(); });
+
 document.addEventListener('click', ev => {
-  if (ev.target.closest('[data-policy]')) {
-    panel.innerHTML = `<button class="x" aria-label="닫기" data-close>×</button><h3>개인정보 처리방침</h3>
+  const on = sel => ev.target.closest(sel);
+  const buy = on('a.btn[data-mall]');                      // 제휴 링크는 그대로 새 탭에서 열고 기록만
+  if (buy) { track('affiliate_click', { mall: buy.dataset.mall, product_id: buy.dataset.pid, slot: buy.dataset.slot || '' }); return; }
+  if (on('a') && (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey)) return;   // 새 탭·새 창으로 열기는 브라우저에 맡김
+  if (ev.target === sheet || on('[data-close]')) { closeBox(); return; }
+  if (on('[data-policy]')) {
+    openBox(`<h3>개인정보 처리방침</h3>
       <p>이 사이트는 회원가입이나 개인정보 입력을 받지 않습니다.</p>
       <p>방문 통계를 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키로 방문 페이지, 유입 경로, 기기 종류 같은 익명 통계를 수집하며, 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가기능으로 수집을 막을 수 있습니다.</p>
-      <p>'${esc(CONFIG.MALL_SHORT)}에서 보기'를 누르면 ${esc(CONFIG.MALL)} 제휴 링크로 이동하며, 이후 구매 정보는 ${esc(CONFIG.MALL)}의 정책에 따릅니다.</p>`;
-    sheet.classList.add('open'); return;
-  }
-  const tab = ev.target.closest('[data-tab]');
-  if (tab) { showTab(tab.dataset.tab); return; }
-  const more = ev.target.closest('[data-detail]');
-  if (more) {
-    const e = ENTRIES.get(more.dataset.detail);
-    if (e) { panel.innerHTML = detailHtml(e); sheet.classList.add('open'); track('detail_open', { product_id: e.c.id }); }
+      <p>'${esc(CONFIG.MALL_SHORT)}에서 보기'를 누르면 ${esc(CONFIG.MALL)} 제휴 링크로 이동하며, 이후 구매 정보는 ${esc(CONFIG.MALL)}의 정책에 따릅니다.</p>`);
     return;
   }
-  if (ev.target === sheet || ev.target.closest('[data-close]')) { sheet.classList.remove('open'); return; }
-  const a = ev.target.closest('a.btn[data-mall]');
-  if (a) track('affiliate_click', { mall: a.dataset.mall, product_id: a.dataset.pid, slot: a.dataset.slot || '' });
+  const tab = on('[data-tab]');
+  if (tab) { ev.preventDefault(); showTab(tab.dataset.tab); return; }
+  const kind = on('[data-kind]');
+  if (kind) { showTab(kind.dataset.of, kind.dataset.kind); return; }
+  if (on('#more')) { loadMore(); return; }
+  const item = on('[data-detail]'), e = item && ENTRIES.get(item.dataset.detail);
+  if (e) { ev.preventDefault(); openBox(detailHtml(e)); track('detail_open', { product_id: e.c.id }); }
 });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape') sheet.classList.remove('open'); });
 
 /* ---------- 데이터 (1,000개씩 나눠 전부 읽음) ---------- */
 async function api(path) {
@@ -521,6 +626,7 @@ async function loadStatic() {
   if (!Array.isArray(j.cards) || (j.tracked ?? j.cards.length) < CONFIG.MIN_STATIC) return null;   // tracked = 기록 중인 전체 상품 수 (파일엔 오늘 내린 상품만)
   if (Date.now() - Date.parse(j.generated_at) > 12 * 3600e3) return null;
   PAGES = new Set(j.cards.map(c => String(c.id)));
+  STATIC = true;
   return j.cards;
 }
 
