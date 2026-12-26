@@ -1,4 +1,4 @@
-"""첫 화면에서 모든 상품에 갈 수 있는지 확인: python -m unittest build/test_nav.py (네트워크 안 씀)"""
+"""첫 화면에서 모든 상품을 볼 수 있는지 확인: python -m unittest build/test_nav.py (네트워크 안 씀)"""
 import json
 import re
 import sys
@@ -64,18 +64,54 @@ class Nav(unittest.TestCase):
                                             '<script>`<a href="p/${id}.html">`</script><a href="https://example.com/z">밖</a>', encoding="utf-8")
             self.assertEqual({k: v for k, v in b.check_links(out, {"p/a.html", "p/b.html"}).items() if k != "sample"}, {"broken": 3, "unreached": 1})
 
-    def test_first_screen_links(self):
-        hub = self.page("ali/index.html")
-        self.assertIn('<a href="#all">전체 상품 보기</a><a href="tax.html">관부가세 포함 가격 보기</a>', hub)
-        self.assertIn('<section class="all" id="all">', hub)
-        self.assertIn('<a href="c/electronics.html" data-cat="가전·전자기기" data-n="32">', hub)
-        self.assertIn('<a href="b/ttartisan.html">티티아티산 <span>14</span></a>', hub)
-        self.assertNotIn("teclast", re.sub(r"<script.*?</script>", "", hub, flags=re.S))      # 상품이 적어 페이지가 없는 브랜드
-        root = self.page("index.html")
-        self.assertIn('<p class="go"><a href="#all">전체 상품 보기</a></p>', root)             # 쿠팡에는 관부가세가 없다
-        self.assertIn('data-cat="식품" data-n="15"', root)
-        for name in ("HUB_", "SECTION_NAV"):
-            self.assertNotIn(f"<!--{name}", hub + root)
+    def lists(self, root=""):
+        """첫 화면이 읽는 자료: (오늘 내린 상품, 카테고리 정보, {목록 이름: 상품들})"""
+        data = self.out / root / "data"
+        hub = self.page(root + "index.html")
+        info = json.loads(re.search(r'<script type="application/json" id="catData">(.*?)</script>', hub)[1])
+        files = {}
+        for f in sorted((data / "c").glob("*.json"), key=lambda f: int(f.stem.rsplit("-", 1)[1])):
+            files.setdefault(f.stem.rsplit("-", 1)[0], []).extend(json.loads(f.read_text(encoding="utf-8")))
+        return json.loads((data / "cards.json").read_text(encoding="utf-8"))["cards"], info, files
+
+    def test_first_screen_has_every_product_with_box_data(self):
+        for root, mine in (("", "cp-"), ("ali/", "ali-")):
+            cards, info, files = self.lists(root)
+            want = {c["id"] for c in CARDS if c["id"].startswith(mine)}
+            got = [c["id"] for c in cards] + [c["id"] for cat in info["cats"] for c in files.get(cat["slug"], [])]
+            self.assertEqual((len(got), set(got)), (len(want), want))                 # 빠진 것도 두 번 나오는 것도 없음
+            for cat in info["cats"]:
+                self.assertEqual(len(files.get(cat["slug"], [])), cat["rest"])
+                for j, (label, n, left) in enumerate(cat.get("kinds", []), 1):
+                    self.assertEqual(len(files.get(f"{cat['slug']}.{j}", [])), left, label)
+                    self.assertEqual(n - left, sum(c.get("kind") == label for c in cards), label)
+                self.assertEqual(sum(k[1] for k in cat.get("kinds", [])) or cat["n"], cat["n"])
+            for c in cards + [c for v in files.values() for c in v]:                  # 박스에 나올 제휴 링크와 관부가세 문구
+                self.assertTrue(c["offers"][0]["aff_url"].startswith("https://"))
+                self.assertEqual("tax" in c, root == "ali/", c["id"])
+
+    def test_box_shows_tax_included_price(self):
+        _cards, _info, files = self.lists("ali/")
+        by = {c["id"]: c["tax"] for v in files.values() for c in v}
+        self.assertEqual((by["ali-400"]["s"], by["ali-400"]["sum"]), ("tax", "약 277,900원"))
+        self.assertEqual((by["ali-401"]["s"], by["ali-402"]["s"]), ("edge", "free"))
+
+    def test_list_files_are_split(self):
+        self.assertEqual(b.LIST_PART, 48)
+        many = [ali(5000 + i, f"상품 {i}", "공구", "전동 공구", 30000 + i) for i in range(100)]
+        with tempfile.TemporaryDirectory() as d:
+            b.build(json.loads(json.dumps(many + CARDS)), {}, "https://example.com", Path(d) / "s", {}, RATE)
+            sizes = [len(json.loads((Path(d) / "s" / "ali" / "data" / "c" / f"tools-{n}.json").read_text(encoding="utf-8"))) for n in (1, 2, 3)]
+            self.assertFalse((Path(d) / "s" / "ali" / "data" / "c" / "tools-4.json").exists())
+        self.assertEqual(sizes, [48, 48, 4])
+
+    def test_first_screen_tabs(self):
+        hub, root = self.page("ali/index.html"), self.page("index.html")
+        self.assertIn('href="c/electronics.html" data-tab="가전·전자기기"', hub)
+        self.assertIn('href="c/food.html" data-tab="식품"', root)
+        self.assertIn("누르면 관부가세까지 더한 예상 금액이 나와요", hub)
+        self.assertNotRegex(hub + root, r"<!--(HUB|CAT|SECTION)_")
+        self.assertFalse((self.out / "ali" / "tax.html").exists())                    # 따로 만드는 페이지 없이 첫 화면 박스로
 
     def test_category_page_has_everything_once(self):
         p = self.page("ali/c/electronics.html")
@@ -85,11 +121,12 @@ class Nav(unittest.TestCase):
         self.assertNotIn("사냥", p)
         self.assertEqual(self.page("c/kitchen.html").count('class="mini"'), 15)
 
-    def test_tax_page(self):
-        p = self.page("ali/tax.html")
-        self.assertEqual(sorted(re.findall(r'href="p/(ali-\d+)\.html"', p)), ["ali-400", "ali-401"])
-        self.assertIn("세금이 붙는 1개와 기준 금액 근처인 1개", p)
-        self.assertIn("https://example.com/ali/tax.html", self.page("sitemap.xml"))
+    def test_flat_price_is_not_called_cheap(self):
+        p = self.page("ali/p/ali-402.html")
+        self.assertIn("기록하는 동안 가격이 그대로입니다", p)
+        self.assertIn("기록하는 동안 30,000원 그대로였습니다", p)
+        self.assertNotIn("지금 쌈", p)
+        self.assertIn("지금 쌈", self.page("ali/p/ali-100.html"))
 
     def test_product_page_links_only_to_real_pages(self):
         self.assertIn('› <a href="../c/computer.html">컴퓨터·사무</a> · 태클라스트</nav>', self.page("ali/p/ali-401.html"))

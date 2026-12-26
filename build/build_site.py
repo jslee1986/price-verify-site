@@ -3,8 +3,9 @@
 Supabase의 공개(읽기 전용) 키로 상품·판매처·일별 가격을 읽어
   - p/<id>.html   : 상품별 가격 기록 페이지 (검색 유입용)
   - c/<slug>.html : 카테고리별 페이지 (오늘 내린 상품 먼저, 그다음 기록 중인 나머지 전부)
-  - ali/b/<slug>.html : 알리 브랜드별 페이지, ali/tax.html : 관부가세가 붙는 알리 상품만 모은 페이지
-  - data/cards.json : 대문(index.html)이 읽는 데이터 (방문자마다 Supabase를 부르지 않도록)
+  - ali/b/<slug>.html : 알리 브랜드별 페이지
+  - data/cards.json : 대문(index.html)이 읽는 '오늘 내린 상품' (방문자마다 Supabase를 부르지 않도록)
+  - data/c/<slug>-<n>.json : 대문에서 카테고리를 눌렀을 때 이어서 불러오는 '오늘 안 내린 상품' (LIST_PART개씩)
   - data/archive.json : 최근 60일 안에 본 상품 기록 (쿠팡 베스트 목록에서 빠져도 페이지 유지)
   - sitemap.xml, robots.txt
 를 만든다. 파이썬 표준 라이브러리만 쓴다.
@@ -93,6 +94,7 @@ CAT_SLUG = {
 
 
 # ---------------------------------------------------------------- 데이터
+LIST_PART = 48           # 첫 화면에서 카테고리를 눌렀을 때 한 번에 불러오는 상품 수 (제휴 주소가 길어 전부 한 번에 받으면 무겁다)
 # 알리 세부 분류: 이만큼은 있어야 목록에서 따로 묶는다 (작은 것은 '그 밖의 상품')
 SUB_MIN = 8
 MIXED_SUB = {"사냥", "스마트 공공 안전 시스템"}      # 서로 다른 물건이 섞여 있어 이름을 붙이지 않는다
@@ -406,6 +408,8 @@ def judge(c: dict, cur: int) -> dict | None:
 def verdict(c: dict, cur: int) -> tuple[str, str]:
     if (c.get("days_observed") or 0) < 7 or not c.get("window_avg"):
         return "v-wait", "가격 기록을 모으는 중이라 아직 비싼지 싼지 판정하지 않습니다"
+    if (c.get("window_max") or 0) <= (c.get("window_min") or 0) == cur:
+        return "v-mid", "기록하는 동안 가격이 그대로입니다"
     if cur <= (c.get("window_min") or 0):
         return "v-low", "지금 쌈: 최근 30일 기록 중 가장 낮은 가격"
     r = (cur - c["window_avg"]) / c["window_avg"]
@@ -453,7 +457,7 @@ def chart_svg(c: dict) -> str:
     lo, hi = min(ps), max(ps)
     rg = max(1, hi - lo)
     X = lambda i: P + i * (W - 2 * P) / (len(pts) - 1)  # noqa: E731
-    Y = lambda v: H - P - (v - lo) / rg * (H - 2 * P)  # noqa: E731
+    Y = lambda v: H / 2 if hi == lo else H - P - (v - lo) / rg * (H - 2 * P)  # noqa: E731  가격이 그대로면 가운데에 곧은 선
     line = " ".join(f"{X(i):.1f},{Y(p['p']):.1f}" for i, p in enumerate(pts))
     lx, ly = X(len(pts) - 1), Y(pts[-1]["p"])
     avg = ""
@@ -564,7 +568,9 @@ def faq_html(c: dict, cur, stale: bool, tax: dict | None = None) -> str:
     else:
         avg, lo = c["window_avg"], c.get("window_min")
         diff = round((cur - avg) / avg * 100)
-        if lo and cur <= lo:
+        if lo and cur == lo == c.get("window_max"):
+            a = f"기록하는 동안 {won(cur)} 그대로였습니다. 오르내린 적이 없어 지금이 특별히 싼 때는 아닙니다."
+        elif lo and cur <= lo:
             a = f"지금 가격 {won(cur)}은 최근 30일 기록 중 가장 낮습니다. 최근 평균 {won(avg)}보다 {won(avg - cur)} 쌉니다."
         elif diff <= -5:
             a = f"지금 가격 {won(cur)}은 최근 30일 평균 {won(avg)}보다 {abs(diff)}% 낮습니다."
@@ -693,33 +699,13 @@ def category_page(cat: str, drops: list, rest: list, site: str, updated: str, sl
     if rest:
         kinds = group_items(rest, lambda x: sub_label(x[0].get("sub")), SUB_MIN) if kind == "c" else [("", rest)]
         groups += [(k or ("그 밖에 기록 중인 상품" if drops else "기록 중인 상품"), v) for k, v in kinds]
-    body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › <a href="../#all">전체 상품</a> › {e(cat)}</nav>
+    body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › {e(cat)}</nav>
 <h1>{e(word)}</h1>
 <p class="lead">{lead}</p>
 {sections(groups, '../')}
 """
     root = "../" + ("../" if CUR.base else "")
     return head(title, desc, canonical, root, og_card(site), home="../", noindex=NOINDEX) + body + foot(root, updated)
-
-
-def tax_page(items: list, site: str, updated: str) -> str:
-    """관부가세가 붙는(붙을 수 있는) 알리 상품만, 카테고리별로. items: [(c, o, d, t)]"""
-    over = sum(1 for x in items if x[3]["s"] == "tax")
-    near = len(items) - over
-    line = f"150달러({customs.limit_won(RATE)})"
-    title = "관부가세 포함 알리 상품 가격 모음 | PRICE VERIFY"
-    desc = (f"알리익스프레스에서 {line}를 넘어 관세와 부가세가 붙는 상품 {over}개의 가격을 세금까지 더한 예상 금액으로 보여 줍니다. "
-            f"{customs.rate_note(RATE)} 기준, 매일 새로 계산합니다.")
-    lead = (f"알리에서 물건값이 {line}를 넘으면 통관할 때 관부가세를 따로 냅니다. 기록 중인 상품에서 세금이 붙는 {over}개"
-            + (f"와 기준 금액 근처인 {near}개" if near else "") + "를 모아, 세금까지 더한 예상 금액을 같이 적었습니다.")
-    groups = [(k or "관부가세가 붙는 상품", v) for k, v in group_items(items, lambda x: cat_name(x[0]), 3)]
-    body = f"""<nav class="crumb"><a href="./">알리 첫 화면</a> › 관부가세 포함 가격</nav>
-<h1>관부가세까지 더한 알리 상품 가격</h1>
-<p class="lead">{e(lead)} <a href="../about.html#tax">계산 방법</a></p>
-{sections(groups, '')}
-"""
-    return (head(title, desc, f"{site}/{CUR.base}tax.html", "../", og_card(site), home="./", noindex=NOINDEX)
-            + body + foot("../", updated))
 
 
 def claim_html(c: dict, cur) -> str:
@@ -871,32 +857,35 @@ def hub_summary(entries: list, by_cat: dict) -> str:
     return f'<p class="summary">{text}</p>'
 
 
-def hub_links(n_all: int, n_tax: int) -> str:
-    """요약 바로 아래 단추: 오늘 안 내린 상품과 관부가세 붙는 상품도 첫 화면에서 찾아갈 수 있게 한다."""
-    if not n_all:
-        return ""
-    tax = '<a href="tax.html">관부가세 포함 가격 보기</a>' if n_tax else ""
-    return f'<p class="go"><a href="#all">전체 상품 보기</a>{tax}</p>'
+def hub_tabs(cats: list) -> str:
+    """첫 화면 카테고리 탭. 화면에서는 누르면 그 자리에서 목록이 바뀌고, 링크는 검색엔진과 새 탭 열기용으로 카테고리 페이지에 이어 둔다."""
+    return '<a class="tab" role="tab" href="./" data-tab="" aria-selected="true">전체</a>' + "".join(
+        f'<a class="tab" role="tab" href="c/{e(c["slug"])}.html" data-tab="{e(c["name"])}" aria-selected="false">{e(c["name"])}</a>' for c in cats)
 
 
-def hub_dir(cats: list, brands: list) -> str:
-    """첫 화면 맨 아래: 카테고리·브랜드별 전체 목록으로 가는 링크. cats: [(이름, 개수)], brands: [(주소용 이름, 이름, 개수)]"""
-    if not cats:
-        return ""
-    row = "".join(f'<a href="c/{cat_slug(k)}.html" data-cat="{e(k)}" data-n="{n}">{e(k)} <span>{n:,}</span></a>' for k, n in cats)
-    out = f'<h2>전체 상품 보기</h2>\n<p class="caption">오늘 내리지 않은 상품까지 모두 있습니다.</p>\n<nav class="dir" aria-label="카테고리별 전체 상품">{row}</nav>'
-    if brands:
-        row = "".join(f'<a href="b/{page_id(s)}.html">{e(k)} <span>{n:,}</span></a>' for s, k, n in brands)
-        out += f'\n<h3>브랜드</h3>\n<nav class="dir" aria-label="브랜드별 전체 상품">{row}</nav>'
-    return f'<section class="all" id="all">\n{out}\n</section>'
+def hub_data(cats: list) -> str:
+    txt = json.dumps({"part": LIST_PART, "cats": cats}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'<script type="application/json" id="catData">{txt}</script>'
 
 
-def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str, links: str = "", directory: str = "") -> str:
-    """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·전체 목록 링크를 넣는다."""
+def list_card(c: dict, o: dict, tax: dict | None) -> dict:
+    """첫 화면 카드와 박스에 필요한 칸만. c는 같은 옵션 기록만 남긴 comparable() 결과라 화면에서 다시 거를 것이 없다."""
+    out = {k: c[k] for k in ("id", "title", "category", "image_url", "days_observed", "observed_since", "window_min", "window_avg",
+                             "window_max", "list_price", "excluded") if c.get(k)}
+    out["spark"] = [{"d": p["d"], "p": p["p"]} for p in c.get("spark") or []]
+    out["offers"] = [{"mall": o.get("mall"), "base_price": o.get("base_price"), "aff_url": o.get("aff_url"), "is_affiliate": True,
+                      "is_fresh": True, "checked_at": o.get("checked_at")}]
+    if tax:
+        out["tax"] = tax
+    return out
+
+
+def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str, cats: list = ()) -> str:
+    """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭을 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
-    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat) + links)
-    s = s.replace("<!--HUB_DIR-->", directory)
+    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat))
+    s = s.replace("<!--CAT_TABS-->", hub_tabs(cats)).replace("<!--CAT_DATA-->", hub_data(cats))
     if CUR is ALI:
         reps = [
             ("<title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE VERIFY</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE VERIFY</title>"),
@@ -908,7 +897,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
             ("쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.",
              "알리 할인율은 판매자가 적은 정가 기준이라 늘 50% 할인처럼 보입니다. 한국 배송 원화 가격을 매일 기록해서, "
              "같은 옵션끼리 비교했을 때 정말 싸진 상품만 골랐어요. "
-             f"150달러({customs.limit_won(RATE)})를 넘는 상품은 관부가세까지 더한 예상 금액도 같이 보여 드려요."),
+             f"150달러({customs.limit_won(RATE)})를 넘는 상품은 누르면 관부가세까지 더한 예상 금액이 나와요."),
             ("  MALL: '쿠팡',\n  MALL_SHORT: '쿠팡',\n  CHECKS: '하루 4번',", "  MALL: '알리익스프레스',\n  MALL_SHORT: '알리',\n  CHECKS: '하루 2번',"),
             ("  MIN_STATIC: 100,", "  MIN_STATIC: 30,"),
             ('href="about.html"', 'href="../about.html"'),
@@ -950,7 +939,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         (base / d).mkdir(parents=True, exist_ok=True)
 
     newest = newest_check((c.get("offers") or [None])[0] for c in fresh.values())
-    entries, aged_drops, taxed = [], 0, []
+    entries, aged_drops = [], 0
     taxes: dict[str, dict] = {}      # 알리 관부가세 문구. 첫 화면(index.html)은 cards.json에 든 이 문구를 그대로 보여 준다
     for pid, c in merged.items():
         o = (c.get("offers") or [None])[0]
@@ -967,8 +956,6 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             aged_drops += d is not None
             d, cv = None, dict(cv, aged=True)
         entries.append((pid, cv, o, d, stale))
-        if t and t["s"] in ("tax", "edge"):
-            taxed.append((cv, o, d, t))
 
     by_cat: dict[str, list] = {}
     for pid, c, o, d, stale in entries:
@@ -1010,17 +997,37 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         (base / "b" / f"{page_id(key)}.html").write_text(
             category_page(name, *split(by_brand[key]), site, updated, slug=page_id(key), kind="b"), encoding="utf-8")
         urls.append((f"{surl}b/{page_id(key)}.html", today))
-    if taxed:
-        down, rest = split(taxed)
-        (base / "tax.html").write_text(tax_page(down + rest, site, updated), encoding="utf-8")
-        urls.append((f"{surl}tax.html", today))
 
-    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl, site, hub_links(len(fresh), len(taxed)),
-                                              hub_dir(cat_list, brand_list)), encoding="utf-8")
+    # 첫 화면에서 카테고리(와 그 안의 종류)를 눌렀을 때 이어서 보여 줄 '오늘 안 내린 상품' 목록
+    (base / "data" / "c").mkdir(parents=True, exist_ok=True)
+
+    def write_list(name: str, items: list) -> None:
+        for n in range(0, len(items), LIST_PART):
+            (base / "data" / "c" / f"{name}-{n // LIST_PART + 1}.json").write_text(json.dumps(
+                [list_card(c, o, taxes.get(str(c["id"]))) for c, o, _d in items[n:n + LIST_PART]],
+                ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    cats, kind_of = [], {}
+    for cat, n in cat_list:
+        down, rest = split(all_cats[cat])
+        row = {"name": cat, "slug": cat_slug(cat), "n": n, "rest": len(rest)}
+        write_list(row["slug"], rest)
+        kinds = group_items(down + rest, lambda x: sub_label(x[0].get("sub")), SUB_MIN)
+        if len(kinds) > 1:
+            row["kinds"] = []        # [이름, 전체 수, 안 내린 수] — 목록 파일은 data/c/<slug>.<순번>-<n>.json
+            for j, (label, items) in enumerate(kinds, 1):
+                left = [x for x in items if not x[2]]
+                write_list(f"{row['slug']}.{j}", left)
+                row["kinds"].append([label, len(items), len(left)])
+                kind_of.update({str(x[0]["id"]): label for x in items})
+        cats.append(row)
+
+    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl, site, cats), encoding="utf-8")
     (base / "data" / "cards.json").write_text(json.dumps(
-        # 첫 화면은 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
+        # 처음에는 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
         {"generated_at": now.isoformat(), "tracked": len(fresh),
-         "cards": [dict(fresh[str(c["id"])], **({"tax": taxes[str(c["id"])]} if str(c["id"]) in taxes else {}))
+         "cards": [dict(fresh[str(c["id"])], **({"tax": taxes[str(c["id"])]} if str(c["id"]) in taxes else {}),
+                        **({"kind": kind_of[str(c["id"])]} if str(c["id"]) in kind_of else {}))
                    for lst in by_cat.values() for c, _o, _d in lst if str(c["id"]) in fresh]},
         ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (base / "data" / "archive.json").write_text(json.dumps(
