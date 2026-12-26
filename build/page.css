@@ -59,6 +59,10 @@ th{color:var(--sub);font-weight:500;text-align:left}
 .mini .pct{font-size:17px}
 .mini .now{font-size:15px}
 .mini .tx{font-size:12px;line-height:1.4;color:var(--warn);word-break:keep-all}
+.count{margin:-6px 0 10px}
+.pager{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:18px 0 4px}
+.pager a{min-width:42px;padding:9px 6px;text-align:center;font-size:14px;font-weight:600;line-height:1.4;text-decoration:none;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:10px}
+.pager a[aria-current="page"]{background:var(--ink);border-color:var(--ink);color:#fff}
 footer{color:var(--mute);font-size:12.5px;padding:20px 16px 40px}
 @media (max-width:900px){ .minis,.minis.grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
 @media (max-width:760px){
