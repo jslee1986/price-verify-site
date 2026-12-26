@@ -29,6 +29,10 @@ h2{font-size:17px;margin:26px 0 10px;letter-spacing:-.02em}
 .drop{margin:0;font-size:14px;color:var(--sub)}
 .pct{color:var(--down);font-weight:800}
 .drop .pct{font-size:20px;margin-right:4px}
+.tax{background:var(--warn-soft);border-radius:10px;padding:9px 12px}
+.tax .sum{margin:0 0 2px;font-size:14px;color:var(--warn)}
+.tax .sum b{font-size:18px;letter-spacing:-.02em;white-space:nowrap}
+.tax .small{color:var(--warn)}
 .verdict{font-size:14px;font-weight:700;border-radius:10px;padding:9px 12px}
 .v-low,.v-cheap{background:var(--down-soft);color:var(--down)}
 .v-mid{background:#eef0f3;color:var(--sub)}
@@ -54,6 +58,7 @@ th{color:var(--sub);font-weight:500;text-align:left}
 .mini .nums{display:flex;gap:6px;align-items:baseline}
 .mini .pct{font-size:17px}
 .mini .now{font-size:15px}
+.mini .tx{font-size:12px;line-height:1.4;color:var(--warn);word-break:keep-all}
 footer{color:var(--mute);font-size:12.5px;padding:20px 16px 40px}
 @media (max-width:900px){ .minis,.minis.grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
 @media (max-width:760px){

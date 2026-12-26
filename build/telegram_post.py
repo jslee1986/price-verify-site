@@ -97,8 +97,9 @@ def compose(groups: list[tuple], site: str, now: datetime) -> str:
         lines += ["", f"[{mall.short}]"]
         for cv, o, d in items:
             i += 1
+            tax = (cv.get("tax") or {}).get("card") or ""      # 알리만: '세금 포함 약 40.9만원' (사이트가 계산해 둔 문구)
             lines += [f"{i}. {clean_title(cv['title'])}",
-                      f"{o['base_price']:,}원 ({tp.basis_short(d['basis'])} -{d['pct']}%)",
+                      f"{o['base_price']:,}원 ({tp.basis_short(d['basis'])} -{d['pct']}%){', ' + tax if tax else ''}",
                       f"{site}/{mall.base}p/{bs.page_id(cv['id'])}.html?t", ""]
         lines.pop()
     lines += ["", f"전체 목록 {site}/?t", "가격은 수시로 바뀌니 결제 전에 꼭 확인하세요."]

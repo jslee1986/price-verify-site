@@ -39,6 +39,10 @@
   .summary{font-size:13.5px;line-height:1.6;color:var(--sub);background:var(--card);border-radius:12px;padding:10px 13px;margin:10px 0 0;max-width:72ch;word-break:keep-all}
   .summary b{color:var(--ink)}
   .claim{font-size:12px;color:var(--mute);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .claim.tx{color:#8a5a00;white-space:normal;overflow:visible;word-break:keep-all}
+  .taxbox{font-size:12.5px;line-height:1.55;color:var(--mute);margin:8px 0}
+  .taxbox.on{background:#fff5da;color:#8a5a00;border-radius:10px;padding:8px 11px}
+  .taxbox b{font-size:14px}
 
   /* 카테고리 탭: 할인 센 순서, 탭 옆 숫자 = 그 카테고리 상위 3개 평균 할인 */
   .tabs{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0 10px}
@@ -334,6 +338,7 @@ function detailHtml(e) {
     <h3>${esc(c.title)}</h3>
     <div class="nums">${d ? `<span class="pct">-${d.pct}%</span>` : ''}<span class="now">${won(cur)}</span></div>
     ${d ? `<p class="was"><s>${won(d.ref)}</s>${esc(d.basis)}</p>` : '<p class="nodrop">지금은 기록보다 내린 가격이 아닙니다</p>'}
+    ${taxBox(c)}
     ${claimLine(c, cur)}
     ${c.excluded ? `<div class="optnote">옵션·용량이 지금과 다른 날의 기록 ${c.excluded}일은 같은 물건이 아니어서 비교에서 뺐습니다.</div>` : ''}
     ${chart(c)}
@@ -348,6 +353,15 @@ function detailHtml(e) {
     <div class="verdict ${v.cls}">${v.text}</div>
     <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
        data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 (${ago(o.checked_at)} 확인)</a>`;
+}
+
+// 알리 상품의 관부가세 (문구는 사이트를 만들 때 build/customs.py가 계산해 c.tax에 넣어 둔다. 쿠팡은 없음)
+function taxLine(c) {
+  return c.tax && c.tax.card ? `<p class="claim tx">${esc(c.tax.card)}</p>` : '';
+}
+function taxBox(c) {
+  if (!c.tax || !c.tax.text) return '';
+  return `<p class="taxbox${c.tax.s === 'tax' || c.tax.s === 'edge' ? ' on' : ''}">${c.tax.sum ? `<b>관부가세 포함 예상 ${esc(c.tax.sum)}</b><br>` : ''}${esc(c.tax.text)}</p>`;
 }
 
 // 판매처가 적어 둔 정가 기준 '표시 할인'. 직접 기록한 가격과 나란히 보여 주려고 (값이 없으면 줄 자체가 없음)
@@ -376,6 +390,7 @@ function cardHtml(e, showCat) {
       <p class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s>${esc(d.basis)}</p>`
         : `<div class="nums"><span class="now">${won(o.base_price)}</span></div>
       <p class="nodrop">${(c.days_observed || 0) < 2 ? '기록을 막 시작한 상품입니다' : '지금은 기록보다 내린 가격이 아닙니다'}</p>`}
+      ${taxLine(c)}
       ${claimLine(c, o.base_price)}
       ${days >= 2 ? `<button class="trend" data-detail="${esc(c.id)}" aria-label="가격 기록 그래프 크게 보기">${mini(c)}</button>` : ''}
       <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
