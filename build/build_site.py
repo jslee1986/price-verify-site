@@ -852,6 +852,8 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         cv = comparable(c, o)
         stale = pid not in fresh
         t = None if stale else tax_of(cv, o)
+        if CUR is ALI and not stale and ((o.get("base_price") or 0) >= 170000 or (t or {}).get("from")):
+            print("TAXCHK", o["base_price"], (t or {}).get("s"), (t or {}).get("r"), "|", c.get("sub"), "|", (cv.get("title") or "")[:46], "|", customs.card_text(t))
         if t:
             taxes[pid] = {"s": t["s"], "card": customs.card_text(t), "text": customs.sentence(t, RATE),
                           **({"sum": customs.total_text(t)} if t["s"] == "tax" else {})}
