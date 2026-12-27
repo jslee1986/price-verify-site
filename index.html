@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="naver-site-verification" content="d7f2901a5c4bb04bae4f4a9cfb07b045b218264e" />
+<meta name="msvalidate.01" content="D847F692F4AEED299C2337DF49A95F94" />
 <title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE VERIFY</title>
 <meta name="description" content="쿠팡 상품 가격을 매일 직접 기록해, 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 카테고리별로 보여줍니다." />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -403,6 +404,7 @@ function detailHtml(e) {
       </div>
     </div>
     ${taxBox(c)}
+    ${c.warn ? `<div class="optnote">${esc(c.warn)}</div>` : ''}
     <div class="verdict ${v.cls}">${v.text}</div>
     <div class="buy"><a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
        data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 <small>(${ago(o.checked_at)} 확인)</small></a>${shareButton(e)}</div>
@@ -421,7 +423,7 @@ function detailHtml(e) {
 
 // 공유 버튼 (누른 뒤의 동작은 build/share.js). 가격은 바뀌므로 확인한 날짜를 꼭 붙인다. 상품 페이지가 없으면 첫 화면 주소를 보낸다
 function shareText({ c, o, d }) {
-  const full = String(c.title || '').trim().replace(/\s+/g, ' ');
+  const full = String(c.nm || c.title || '').trim().replace(/\s+/g, ' ');
   const name = full.length <= 40 ? full : full.slice(0, 39).trimEnd() + '…';
   const at = Date.parse(o.checked_at);
   if (!at) return [name, `${name} 가격 기록`];
