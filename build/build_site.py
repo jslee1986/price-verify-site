@@ -41,9 +41,13 @@ ROOT = Path(__file__).resolve().parent.parent
 MALL = "쿠팡"
 PARTNER_ID = "AF8331009"   # 본인 쿠팡 파트너스 번호. 이 번호가 든 링크만 사이트에 올린다 (index.html의 CONFIG.PARTNER_ID와 같아야 함)
 GA_ID = "G-94YKD1HWTY"
-# 텔레그램·카톡에 쓰는 짧은 주소(?t, ?k)를 애널리틱스가 읽는 출처 표시로 바꾼다 (index.html과 같은 규칙, GA를 부르기 전에 실행)
-SHORT_SRC_JS = (r"(function(){var m=/^\?([tk])(?:[=&]|$)/.exec(location.search);if(m)history.replaceState(null,'',location.pathname"
-                "+'?utm_source='+(m[1]==='t'?'telegram':'kakao')+'&utm_medium=social&utm_campaign=daily_drops'+location.hash);})();")
+# 텔레그램·카톡·공유 버튼에 쓰는 짧은 주소(?t, ?k, ?s)를 애널리틱스가 읽는 출처 표시로 바꾼다 (index.html과 같은 규칙, GA를 부르기 전에 실행)
+SHORT_SRC_JS = (r"(function(){var m=/^\?([tks])(?:[=&]|$)/.exec(location.search);if(m)history.replaceState(null,'',location.pathname"
+                "+'?utm_source='+{t:'telegram',k:'kakao',s:'share'}[m[1]]+'&utm_medium=social&utm_campaign='"
+                "+(m[1]==='s'?'product':'daily_drops')+location.hash);})();")
+SHARE_ICON = ('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="17.5" cy="5.5" r="2.8"/>'
+              '<circle cx="6" cy="12" r="2.8"/><circle cx="17.5" cy="18.5" r="2.8"/>'
+              '<path d="M8.5 10.6 15 6.9M8.5 13.4l6.5 3.7"/></svg>')
 MIN_PCT = 3            # 이보다 적게 내린 상품은 내린 상품으로 안 봄 (첫 화면과 같은 기준)
 MAX_PCT = 50
 MAX_SWING = 2
@@ -504,7 +508,7 @@ def chart_svg(c: dict) -> str:
 
 
 def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", home: str | None = None, noindex: bool = False) -> str:
-    """prefix = 사이트 뿌리까지 경로, home = 지금 구역 첫 화면까지 경로."""
+    """prefix = 사이트 뿌리까지 경로, home = 지금 구역 첫 화면까지 경로. og:url은 넣지 않는다(이유는 hub_page의 '링크 카드' 설명)."""
     home = (prefix + CUR.base if home is None else home) or "./"     # 빈 주소는 '지금 이 페이지'라 첫 화면으로 못 간다
     if noindex:
         extra = '<meta name="robots" content="noindex,follow" />\n' + extra
@@ -519,7 +523,6 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 <meta property="og:type" content="website" />
 <meta property="og:title" content="{e(title)}" />
 <meta property="og:description" content="{e(desc)}" />
-<meta property="og:url" content="{e(canonical)}" />
 {extra}<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="{prefix}assets/page.css" />
 <script>{SHORT_SRC_JS}</script>
@@ -561,6 +564,24 @@ def kakao_box(slot: str) -> str:
         return ""
     return ('<aside class="kko-box"><p><b>매일 들어오기 번거로우면</b>그날 내린 쿠팡·알리 상품 목록 링크를 오전에 한 번만 보내드려요. '
             f'대화 없이 보기만 하는 방이에요.</p>{kakao_link(slot)}</aside>')
+
+
+def share_text(c: dict, o: dict, d: dict | None, tax: dict | None, old: bool) -> tuple[str, str]:
+    """공유할 때 같이 가는 (이름, 문구). 가격은 바뀌므로 확인한 날짜를 꼭 붙인다. index.html의 shareText와 같은 규칙."""
+    name = " ".join((c.get("title") or "").split())
+    name = name if len(name) <= 40 else name[:39].rstrip() + "…"
+    t = checked_dt(o)
+    if old or not t:
+        return name, f"{name} 가격 기록"
+    drop = f", {d['basis']} -{d['pct']}%" if d else ""
+    plus = " + 관부가세" if tax and tax["s"] == "tax" else ""
+    return name, f"{name} {won(o.get('base_price'))}{plus}{drop} ({t.astimezone(KST).strftime('%m/%d')} 확인)"
+
+
+def share_button(c: dict, name: str, text: str) -> str:
+    pid = page_id(c["id"])
+    return (f'<button class="share" type="button" data-share="{pid}.html?s" data-id="{e(c["id"])}" data-slot="product" '
+            f'data-title="{e(name)}" data-text="{e(text)}" aria-label="이 상품 공유하기">{SHARE_ICON}<span>공유</span></button>')
 
 
 def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
@@ -687,8 +708,8 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     {drop_line}
     {claim}
     <div class="verdict {cls}">{e(vtext)}</div>
-    <a class="btn" href="{e(safe_url(o.get('aff_url')))}" target="_blank" rel="sponsored nofollow noopener noreferrer"
-       data-pid="{e(c['id'])}" data-slot="product">{CUR.short}에서 지금 가격 보기</a>
+    <div class="buy"><a class="btn" href="{e(safe_url(o.get('aff_url')))}" target="_blank" rel="sponsored nofollow noopener noreferrer"
+       data-pid="{e(c['id'])}" data-slot="product">{CUR.short}에서 지금 가격 보기</a>{share_button(c, *share_text(c, o, d, tax, stale or bool(c.get('aged'))))}</div>
     <p class="small">가격 확인 시각: {e(checked)}. {'배송비·쿠폰에 따라 실제 결제 금액이 다를 수 있으니 알리 결제 화면에서 확인해 주세요.' if CUR is ALI else '쿠폰·배송비·옵션에 따라 실제 결제 금액이 다를 수 있습니다.'}</p>
   </div>
 </article>
@@ -716,6 +737,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     root = "../" + ("../" if CUR.base else "")
     pic = safe_url(c.get("image_url") or "")      # 텔레그램·카톡에 주소를 붙였을 때 미리보기에 뜨는 사진
     og = f'<meta property="og:image" content="{e(pic)}" />\n' if pic != "#" else og_card(site)
+    og += f'<script defer src="{root}assets/share.js"></script>\n'
     return head(title, desc, canonical, root, og + json_ld(c, o, cat, canonical, site, stale, "c/" + cat_slug(cat) in pages), home="../", noindex=NOINDEX) + body + foot(root, updated)
 
 
@@ -838,7 +860,8 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", OG_CARD, INDEXNOW_KEY + ".txt"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
-    shutil.copy2(ROOT / "build" / "page.css", out / "assets" / "page.css")
+    for name in ("page.css", "share.js"):
+        shutil.copy2(ROOT / "build" / name, out / "assets" / name)
     if (ROOT / "ali").exists():
         shutil.copytree(ROOT / "ali", out / "ali")     # 알리 앱 콜백 페이지 (검색 제외)
 
@@ -952,6 +975,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
             ("  MALL: '쿠팡',\n  MALL_SHORT: '쿠팡',\n  CHECKS: '하루 4번',", "  MALL: '알리익스프레스',\n  MALL_SHORT: '알리',\n  CHECKS: '하루 2번',"),
             ("  MIN_STATIC: 100,", "  MIN_STATIC: 30,"),
             ('href="about.html"', 'href="../about.html"'),
+            ('src="assets/share.js"', 'src="../assets/share.js"'),
             ('<meta name="naver-site-verification" content="d7f2901a5c4bb04bae4f4a9cfb07b045b218264e" />\n', ""),
         ]
         for a, b in reps:

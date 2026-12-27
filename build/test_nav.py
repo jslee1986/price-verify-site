@@ -250,6 +250,39 @@ class Nav(unittest.TestCase):
         self.assertIn(f"PARTNER_ID: '{b.PARTNER_ID}'", page)
         self.assertIn("ownLink(o.aff_url)", page)
 
+    def test_share_button_on_every_product_page(self):
+        today = datetime.now(b.KST).strftime("%m/%d")
+        for base, root in (("", "../"), ("ali/", "../../")):
+            pages = list((self.out / base / "p").glob("*.html"))
+            self.assertGreaterEqual(len(pages), 30)
+            for f in pages:
+                h = f.read_text(encoding="utf-8")
+                self.assertEqual(h.count("data-share="), 1, f.name)
+                self.assertIn(f'data-share="{f.stem}.html?s"', h)
+                self.assertRegex(h, r'data-text="[^"]+ [\d,]+원[^"]*\(' + today + r' 확인\)"')
+                self.assertIn(f'src="{root}assets/share.js"', h)
+                self.assertNotIn("og:url", h)              # 카톡 미리보기가 공유 주소(?s)로 뜨게
+        self.assertIn('src="assets/share.js"', self.page("index.html"))
+        self.assertIn('src="../assets/share.js"', self.page("ali/index.html"))
+        self.assertTrue((self.out / "assets" / "share.js").is_file())
+
+    def test_share_text(self):
+        c = card("cp-1", "아주  긴 이름 " * 12, "식품", 9000)
+        o = c["offers"][0]
+        day = datetime.now(b.KST).strftime("%m/%d")
+        name, text = b.share_text(c, o, {"pct": 15, "basis": "최근 30일 평균가 대비"}, None, False)
+        self.assertTrue(len(name) <= 40 and name.endswith("…") and "  " not in name, name)
+        self.assertEqual(text, f"{name} 9,000원, 최근 30일 평균가 대비 -15% ({day} 확인)")
+        self.assertIn("9,000원 + 관부가세 (", b.share_text(c, o, None, {"s": "tax"}, False)[1])
+        for old, offer in ((True, o), (False, dict(o, checked_at=None))):      # 지난 가격이거나 확인 시각을 모르면 가격을 적지 않는다
+            self.assertEqual(b.share_text(c, offer, None, None, old)[1], f"{name} 가격 기록")
+
+    def test_short_addresses_are_counted(self):
+        for text in (self.page("index.html"), self.page("p/cp-1.html")):
+            for key, src in (("t", "telegram"), ("k", "kakao"), ("s", "share")):
+                self.assertRegex(text, rf"{key}: ?'{src}'")
+            self.assertIn("[tks]", text)
+
     def test_about_page_leads_home(self):
         self.assertIn('<a class="logo" href="./">', self.page("about.html"))
 
