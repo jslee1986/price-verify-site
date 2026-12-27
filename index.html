@@ -116,7 +116,14 @@
   .item .nums{margin:6px 0 0;flex-wrap:wrap}
   .item .now{font-size:20px}
   .panel .nums{margin:0}
-  .panel .btn{background:var(--ink);color:#fff;padding:12px;font-size:15px;margin:0;position:sticky;bottom:0;z-index:1}
+  .panel .buy{display:flex;gap:8px;position:sticky;bottom:0;z-index:1;background:#fff}
+  .panel .btn{flex:1;background:var(--ink);color:#fff;padding:12px 10px;font-size:15px;margin:0;word-break:keep-all}
+  .panel .btn small{font-size:13px;font-weight:500;white-space:nowrap}
+  .share{flex:0 0 auto;min-width:84px;display:inline-flex;align-items:center;justify-content:center;gap:6px;background:#fff;color:var(--ink);border:1.5px solid var(--line);border-radius:9px;padding:0 12px;font:inherit;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
+  .share:hover{border-color:var(--ink)}
+  .share svg{width:17px;height:17px;flex:0 0 auto}
+  .share.ok{color:var(--down);border-color:var(--down)}
+  .share.ok svg{display:none}
   .chart{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
   .chart .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
   .chart svg{display:block;width:100%;overflow:visible}
@@ -185,6 +192,7 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="panel" id="panel" tabindex="-1"></div></div>
 <!--CAT_DATA-->
 
+<script defer src="assets/share.js"></script>
 <script>
 /* ===== 설정: Supabase 공개용(publishable) 키만 (service_role/secret 키 절대 금지) ===== */
 const CONFIG = {
@@ -207,11 +215,11 @@ const CONFIG = {
 const CAT_ALIAS = { '로켓프레시': '식품' };
 
 /* ---------- 방문 통계 (GA4) ---------- */
-// 텔레그램·카톡에 쓰는 짧은 주소(?t, ?k)를 애널리틱스가 읽는 출처 표시로 바꾼다 (GA를 부르기 전에)
+// 텔레그램·카톡·공유 버튼에 쓰는 짧은 주소(?t, ?k, ?s)를 애널리틱스가 읽는 출처 표시로 바꾼다 (GA를 부르기 전에)
 {
-  const m = /^\?([tk])(?:[=&]|$)/.exec(location.search);
-  if (m) history.replaceState(null, '', location.pathname + '?utm_source=' + (m[1] === 't' ? 'telegram' : 'kakao')
-    + '&utm_medium=social&utm_campaign=daily_drops' + location.hash);
+  const m = /^\?([tks])(?:[=&]|$)/.exec(location.search);
+  if (m) history.replaceState(null, '', location.pathname + '?utm_source=' + { t: 'telegram', k: 'kakao', s: 'share' }[m[1]]
+    + '&utm_medium=social&utm_campaign=' + (m[1] === 's' ? 'product' : 'daily_drops') + location.hash);
 }
 if (/^G-[A-Z0-9]+$/.test(CONFIG.GA_ID)) {
   const s = document.createElement('script');
@@ -396,8 +404,8 @@ function detailHtml(e) {
     </div>
     ${taxBox(c)}
     <div class="verdict ${v.cls}">${v.text}</div>
-    <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
-       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 (${ago(o.checked_at)} 확인)</a>
+    <div class="buy"><a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
+       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 <small>(${ago(o.checked_at)} 확인)</small></a>${shareButton(e)}</div>
     ${claimLine(c, cur)}
     ${c.excluded ? `<div class="optnote">옵션·용량이 지금과 다른 날의 기록 ${c.excluded}일은 같은 물건이 아니어서 비교에서 뺐습니다.</div>` : ''}
     ${chart(c)}
@@ -409,6 +417,21 @@ function detailHtml(e) {
       <tr><th>최근 30일 최고</th><td>${enough ? won(c.window_max) : '-'}</td></tr>
       <tr><th>기록 시작</th><td>${c.observed_since ? md(c.observed_since) : '-'}</td></tr>
     </table>`;
+}
+
+// 공유 버튼 (누른 뒤의 동작은 build/share.js). 가격은 바뀌므로 확인한 날짜를 꼭 붙인다. 상품 페이지가 없으면 첫 화면 주소를 보낸다
+function shareText({ c, o, d }) {
+  const full = String(c.title || '').trim().replace(/\s+/g, ' ');
+  const name = full.length <= 40 ? full : full.slice(0, 39).trimEnd() + '…';
+  const at = Date.parse(o.checked_at);
+  if (!at) return [name, `${name} 가격 기록`];
+  const day = md(new Date(at + 9 * 3600e3).toISOString().slice(0, 10));
+  return [name, `${name} ${won(o.base_price)}${c.tax && c.tax.s === 'tax' ? ' + 관부가세' : ''}${d ? `, ${d.basis.split(' · ')[0]} -${d.pct}%` : ''} (${day} 확인)`];
+}
+function shareButton(e) {
+  const id = String(e.c.id), [name, text] = shareText(e);
+  return `<button class="share" type="button" data-share="${PAGES.has(id) ? `p/${pageId(id)}.html?s` : '?s'}" data-id="${esc(id)}" data-slot="detail"
+      data-title="${esc(name)}" data-text="${esc(text)}" aria-label="이 상품 공유하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="17.5" cy="5.5" r="2.8"/><circle cx="6" cy="12" r="2.8"/><circle cx="17.5" cy="18.5" r="2.8"/><path d="M8.5 10.6 15 6.9M8.5 13.4l6.5 3.7"/></svg><span>공유</span></button>`;
 }
 
 // 알리 상품의 관부가세 (문구는 사이트를 만들 때 build/customs.py가 계산해 c.tax에 넣어 둔다. 쿠팡은 없음)
