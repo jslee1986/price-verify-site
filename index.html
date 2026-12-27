@@ -47,6 +47,7 @@
   .kko-box .kko{flex:0 1 auto;font-size:14.5px;text-align:center;border-radius:10px;padding:11px 18px}
   .summary{font-size:13.5px;line-height:1.6;color:var(--sub);background:var(--card);border-radius:12px;padding:10px 13px;margin:10px 0 0;max-width:72ch;word-break:keep-all}
   .summary b{color:var(--ink)}
+  .summary span{display:block;margin-top:7px;padding-top:7px;border-top:1px solid var(--line)}
   .claim{font-size:12px;color:var(--mute);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .claim.tx{color:#8a5a00;white-space:normal;overflow:visible;word-break:keep-all}
   .taxbox{background:#f3f4f6;color:var(--sub);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.55;word-break:keep-all}
@@ -54,6 +55,22 @@
   .taxbox.on{background:var(--warn-soft);color:var(--warn)}
   .taxbox.on b{color:var(--warn)}
   .taxbox .sum{font-size:22px;line-height:1.3;letter-spacing:-.03em}
+  /* 알리 할인코드(초록)와 세일 비교 (build/page.css와 같은 모양) */
+  .claim.cp{color:var(--good);font-size:12.5px;font-weight:600;white-space:normal;word-break:keep-all}
+  .cpn{background:var(--good-soft);color:var(--good);border-radius:10px;padding:10px 12px}
+  .cpn .top2{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+  .cpn .top2 b{font-size:15.5px;letter-spacing:.02em;user-select:all;-webkit-user-select:all}
+  .cpn .after{margin:4px 0 2px;font-size:15px;font-weight:600;color:var(--good)}
+  .cpn .after b{font-size:20px;letter-spacing:-.02em}
+  .cpn .how{margin:0;font-size:12.5px;line-height:1.55;color:var(--good);word-break:keep-all}
+  .cpy{flex:0 0 auto;min-width:68px;min-height:34px;background:#fff;color:var(--good);border:1.5px solid var(--good);border-radius:8px;padding:4px 12px;font-size:13.5px;font-weight:700;cursor:pointer}
+  .cpy.ok{background:var(--good);color:#fff}
+  .cmp{background:#f3f4f6;color:var(--sub);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.55;word-break:keep-all}
+  .cmp b{display:block;font-size:14.5px;color:var(--ink)}
+  .cmp.up,.cmp.rise{background:var(--warn-soft);color:var(--warn)}
+  .cmp.up b,.cmp.rise b{color:var(--warn)}
+  .cmp.down,.cmp.cut{background:var(--down-soft);color:var(--down)}
+  .cmp.down b,.cmp.cut b{color:var(--down)}
 
   /* 카테고리 탭: 할인 센 순서, 탭 옆 숫자 = 그 카테고리 상위 3개 평균 할인 */
   .tabs{position:sticky;top:0;z-index:5;background:var(--paper);padding:8px 0 10px}
@@ -139,7 +156,6 @@
   .v-low,.v-cheap{background:var(--down-soft);color:var(--down)}
   .v-mid{background:#eef0f3;color:var(--sub)}
   .v-high{background:var(--warn-soft);color:var(--warn)}
-  .v-wait{background:#f3f4f6;color:var(--mute);font-weight:600}
   .optnote{font-size:12.5px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:7px 10px}
   footer{color:var(--mute);font-size:12.5px;padding:28px 0 40px}
   .policy{background:none;border:0;padding:0;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:12.5px;margin-left:6px}
@@ -334,9 +350,7 @@ function judgeCandidate(c, cur) {
 }
 
 function verdictOf(c, cur) {
-  if ((c.days_observed || 0) < 7 || !c.window_avg) {
-    return { cls: 'v-wait', text: '가격 기록을 모으는 중이라 아직 비싼지 싼지 판정하지 않습니다' };
-  }
+  if ((c.days_observed || 0) < 7 || !c.window_avg) return null;      // 기록이 7일보다 짧으면 판정 칸 자체를 두지 않는다
   if (cur === c.window_min && c.window_max <= c.window_min) return { cls: 'v-mid', text: '기록하는 동안 가격이 그대로입니다' };
   if (cur <= c.window_min) return { cls: 'v-low', text: '지금 쌈 · 기록된 가격 중 최저' };
   const r = (cur - c.window_avg) / c.window_avg;
@@ -403,9 +417,11 @@ function detailHtml(e) {
         ${d ? `<p class="was"><s>${won(d.ref)}</s>${esc(d.basis)}</p>` : ''}
       </div>
     </div>
+    ${codeBox(c)}
     ${taxBox(c)}
+    ${saleBox(c)}
     ${c.warn ? `<div class="optnote">${esc(c.warn)}</div>` : ''}
-    <div class="verdict ${v.cls}">${v.text}</div>
+    ${v ? `<div class="verdict ${v.cls}">${v.text}</div>` : ''}
     <div class="buy"><a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
        data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 <small>(${ago(o.checked_at)} 확인)</small></a>${shareButton(e)}</div>
     ${claimLine(c, cur)}
@@ -414,9 +430,9 @@ function detailHtml(e) {
     ${position(c, cur)}
     <table class="judge">
       <tr><th>오늘 가격</th><td><b>${won(cur)}</b></td></tr>
-      <tr><th>최근 30일 평균</th><td>${enough ? won(c.window_avg) : '-'}</td></tr>
-      <tr><th>최근 30일 최저</th><td>${enough ? won(c.window_min) : '-'}</td></tr>
-      <tr><th>최근 30일 최고</th><td>${enough ? won(c.window_max) : '-'}</td></tr>
+      ${enough ? `<tr><th>최근 30일 평균</th><td>${won(c.window_avg)}</td></tr>
+      <tr><th>최근 30일 최저</th><td>${won(c.window_min)}</td></tr>
+      <tr><th>최근 30일 최고</th><td>${won(c.window_max)}</td></tr>` : ''}
       <tr><th>기록 시작</th><td>${c.observed_since ? md(c.observed_since) : '-'}</td></tr>
     </table>`;
 }
@@ -428,7 +444,7 @@ function shareText({ c, o, d }) {
   const at = Date.parse(o.checked_at);
   if (!at) return [name, `${name} 가격 기록`];
   const day = md(new Date(at + 9 * 3600e3).toISOString().slice(0, 10));
-  return [name, `${name} ${won(o.base_price)}${c.tax && c.tax.s === 'tax' ? ' + 관부가세' : ''}${d ? `, ${d.basis.split(' · ')[0]} -${d.pct}%` : ''} (${day} 확인)`];
+  return [name, `${name} ${won(o.base_price)}${c.tax && c.tax.s === 'tax' ? ' + 관부가세' : ''}${c.code ? `, 할인코드 넣으면 ${won(c.code.p)}` : ''}${d ? `, ${d.basis.split(' · ')[0]} -${d.pct}%` : ''} (${day} 확인)`];
 }
 function shareButton(e) {
   const id = String(e.c.id), [name, text] = shareText(e);
@@ -445,6 +461,17 @@ function taxBox(c) {
   if (!t || !t.text) return '';
   if (t.sum) return `<div class="taxbox on">관부가세 포함 예상<b class="sum">${esc(t.sum)}</b>${esc(t.text)}</div>`;
   return `<div class="taxbox${t.s === 'edge' ? ' on' : ''}"><b>${t.s === 'edge' ? '관부가세가 붙을 수 있음' : '관부가세 없음'}</b>${esc(t.text)}</div>`;
+}
+
+// 알리 할인코드와 세일 비교 (계산과 문구는 사이트를 만들 때 build/deals.py가 해서 c.code, c.sale에 넣어 둔다. 복사 버튼은 build/share.js)
+function codeBox(c) {
+  const k = c.code;
+  if (!k) return '';
+  return `<div class="cpn"><div class="top2"><span>할인코드 <b>${esc(k.c)}</b></span><button class="cpy" type="button" data-copy="${esc(k.c)}" data-id="${esc(c.id)}" data-slot="detail" aria-label="할인코드 ${esc(k.c)} 복사하기"><span>복사</span></button></div>
+    <p class="after">코드 넣으면 <b>${won(k.p)}</b>${c.tax && c.tax.s === 'tax' ? ' (관부가세 전)' : ''}</p><p class="how">${esc(k.t)}</p></div>`;
+}
+function saleBox(c) {
+  return c.sale ? `<div class="cmp ${esc(c.sale.s)}"><b>${esc(c.sale.h)}</b>${esc(c.sale.t)}</div>` : '';
 }
 
 // 판매처가 적어 둔 정가 기준 '표시 할인'. 직접 기록한 가격과 나란히 보여 주려고 (값이 없으면 줄 자체가 없음)
@@ -472,6 +499,7 @@ function cardHtml(e, showCat) {
       ${d ? `<div class="nums"><span class="pct">-${d.pct}%</span><span class="now">${won(o.base_price)}</span></div>
       <p class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s>${esc(d.basis)}</p>`
         : `<div class="nums"><span class="now">${won(o.base_price)}</span></div>`}
+      ${c.code ? `<p class="claim cp">코드 넣으면 ${won(c.code.p)}</p>` : ''}
       ${taxLine(c)}
       ${claimLine(c, o.base_price)}
       ${days >= 2 ? `<button class="trend" data-detail="${esc(c.id)}" aria-label="가격 기록 그래프 크게 보기">${mini(c)}</button>` : ''}
@@ -526,12 +554,14 @@ function render(cards) {
   const { shown, all } = buildCategories(cards);
   VIEW = { shown, all, total: cards.length };
   const slug = new Map(CAT.cats.map(c => [c.name, c.slug])), down = new Set(all.map(s => s.name));
+  const code = STATIC && CAT.cats.find(c => c.code);          // 알리만: 할인코드 되는 상품 모아 보기
   const tabs = [{ key: '', label: '전체' }]
+    .concat(code ? [{ key: code.name, label: code.name, note: `${n0(code.n)}개` }] : [])
     .concat(all.map(s => ({ key: s.name, label: s.name, pct: Math.round(s.avg) })))
-    .concat(CAT.cats.filter(c => !down.has(c.name)).map(c => ({ key: c.name, label: c.name })));
+    .concat(CAT.cats.filter(c => !c.code && !down.has(c.name)).map(c => ({ key: c.name, label: c.name })));
   // 누르면 이 화면에서 목록만 바뀐다. 주소는 검색엔진·새 탭 열기용 카테고리 페이지
   $('tabs').innerHTML = tabs.map(t => `<a class="tab" role="tab" href="${t.key && slug.has(t.key) ? `c/${esc(slug.get(t.key))}.html` : './'}" data-tab="${esc(t.key)}" aria-selected="false">${
-    esc(t.label)}${t.pct ? `<span>-${t.pct}%</span>` : ''}</a>`).join('');
+    esc(t.label)}${t.pct ? `<span>-${t.pct}%</span>` : t.note ? `<span>${t.note}</span>` : ''}</a>`).join('');
   showTab('');
   track('top_categories', { cats: shown.map(s => s.name).join(',') });
 }
@@ -560,7 +590,8 @@ function showTab(key, kind = '') {
   const rest = files + others.length;
   $('kinds').innerHTML = kinds.length ? [['전체', cat.n]].concat(kinds).map(([name, n], i) =>
     `<button class="kind" type="button" data-kind="${i ? esc(name) : ''}" data-of="${esc(key)}" aria-pressed="${i === at + 1}">${esc(name)}<span>${n0(n)}</span></button>`).join('') : '';
-  cap.textContent = `${at < 0 ? key : kind} ${n0(drops.length + rest)}개의 가격을 기록하고 있습니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다.` : '오늘 내린 상품은 없습니다.'}`;
+  cap.textContent = cat && cat.code ? `지금 쓸 수 있는 할인코드가 있는 상품 ${n0(cat.n)}개입니다. 상품을 누르면 코드와 넣는 방법이 나옵니다.`
+    : `${at < 0 ? key : kind} ${n0(drops.length + rest)}개의 가격을 기록하고 있습니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다.` : '오늘 내린 상품은 없습니다.'}`;
   box.innerHTML = drops.map(e => cardHtml(e, false)).join('')
     + (rest && drops.length ? `<h2 class="rest">오늘 안 내린 상품<span>${n0(rest)}개</span></h2>` : '');
   if (rest) {

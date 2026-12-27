@@ -130,6 +130,18 @@ class Nav(unittest.TestCase):
         self.assertNotIn("사냥", p)
         self.assertEqual(self.page("c/kitchen.html").count('class="mini"'), 15)
 
+    def test_short_record_shows_no_verdict_at_all(self):
+        """기록이 7일보다 짧으면 '아직 판정하지 않습니다' 같은 말도, 값이 '-'인 줄도 두지 않는다."""
+        c = json.loads(json.dumps(CARDS[3]))
+        c.update(spark=c["spark"][-4:], days_observed=4)
+        self.assertEqual(b.verdict(c, 10003), ("", ""))
+        page = b.product_page(b.slim(c), b.slim(c)["offers"][0], None, [], "https://example.com", "", False)
+        for gone in ("판정하지 않", 'class="verdict', "<td>-</td>", "지금 사도 될까요?", "최근 30일 평균</th>"):
+            self.assertNotIn(gone, page)
+        hub = (b.ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("판정하지 않", hub)
+        self.assertIn('class="verdict', self.page("p/cp-3.html"))                 # 10일치 기록이 있으면 판정이 나온다
+
     def test_flat_price_is_not_called_cheap(self):
         p = self.page("ali/p/ali-402.html")
         self.assertIn("기록하는 동안 가격이 그대로입니다", p)
