@@ -287,5 +287,48 @@ class Nav(unittest.TestCase):
         self.assertIn('<a class="logo" href="./">', self.page("about.html"))
 
 
+class Unsure(unittest.TestCase):
+    """알리 자료가 실제와 다른 값을 준 상품은 사이트에서 빠진다 (2026-12-27에 실제로 있던 경우들)."""
+    def make(self, archive=None, more=()):
+        pad = "8BitDo Ultimate 2 무선 게임 컨트롤러"
+        jump = ali(910, "8BitDo SN30 Pro 무선 블루투스 게임패드", "가전·전자기기", "게임 및 액세서리", 151400, b="8bitdo", bn="8BitDo", lp=151400)
+        for p in jump["spark"][:-1]:
+            p.update(p=54500, v="옛 옵션")
+        cards = json.loads(json.dumps(CARDS)) + [
+            ali(901, pad, "가전·전자기기", "게임 및 액세서리", 686400, b="8bitdo", bn="8BitDo", lp=686400),
+            ali(902, pad, "가전·전자기기", "게임 및 액세서리", 65291, b="8bitdo", bn="8BitDo", lp=74110),
+            ali(903, pad, "가전·전자기기", "게임 및 액세서리", 70200, b="8bitdo", bn="8BitDo", lp=80000), jump,
+            ali(920, "글로벌 버전 샤오미 레드미 17 스마트폰", "휴대폰", "이동 전화", 849600, b="xiaomi", bn="샤오미", lp=849600, sd="2026-12-27"),
+            ali(921, "GMKtec G3S 미니 PC 인텔 N95", "컴퓨터·사무", "노트북", 262800, b="gmktec", bn="GMKtec", lp=525471, sd="2026-12-27", sf="CN", fee=0),
+            ali(922, "GMKtec K8 Plus 미니 PC AMD R7", "컴퓨터·사무", "노트북", 617200, b="gmktec", bn="GMKtec", lp=771500)] + list(more)
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        out = Path(d.name) / "site"
+        return b.build(cards, {}, "https://example.com", out, archive or {}, RATE), out
+
+    def test_wrong_prices_are_left_out(self):
+        st, out = self.make()
+        self.assertEqual(st["ali"]["unsure"], {"far": ["ali-901"], "jump": ["ali-910"], "ship": ["ali-920"]})
+        self.assertEqual([(out / f"ali/p/ali-{i}.html").exists() for i in (901, 910, 920, 902, 903, 921, 922)], [False] * 3 + [True] * 4)
+        text = "".join(f.read_text(encoding="utf-8") for f in (out / "ali").rglob("*") if f.suffix in (".html", ".json"))
+        self.assertFalse(any(x in text for x in ("686,400", "686400", "849,600", "849600")))
+        self.assertIn("<title>8BitDo Ultimate 2 알리 가격 변동 기록 | PRICE VERIFY</title>", (out / "ali/p/ali-902.html").read_text(encoding="utf-8"))
+        self.assertEqual((st["links"]["broken"], st["links"]["unreached"]), (0, 0))
+
+    def test_last_good_record_stays(self):
+        old = ali(910, "8BitDo SN30 Pro 무선 블루투스 게임패드", "가전·전자기기", "게임 및 액세서리", 54500, b="8bitdo", bn="8BitDo", lp=80000)
+        old.update(list_price=80000, brand="8bitdo", last_seen=(datetime.now(b.KST) - timedelta(days=1)).strftime("%Y-%m-%d"))
+        page = (self.make({"items": {"ali-910": old}})[1] / "ali/p/ali-910.html").read_text(encoding="utf-8")
+        self.assertIn("마지막으로 확인한 가격", page)
+        self.assertIn("54,500원", page)
+        self.assertNotIn("151,400", page)
+
+    def test_rule_is_ignored_when_too_many_match(self):
+        many = [ali(1000 + i, f"노트북 {i}", "컴퓨터·사무", "노트북", 300000 + i, sd="2026-12-27") for i in range(30)]
+        st, out = self.make(more=many)
+        self.assertEqual(st["ali"]["unsure"]["ship"], [])
+        self.assertTrue((out / "ali/p/ali-1000.html").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

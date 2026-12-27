@@ -35,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import customs  # noqa: E402
+import names  # noqa: E402
 
 KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
@@ -75,7 +76,7 @@ COUPANG = Mall("coupang", "쿠팡", "쿠팡", "", "하루 4번",
 ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
            "알리익스프레스 공식 제휴 상품 정보로 한국 배송·원화 가격을 하루 2번 확인하고, 하루 중 가장 낮은 가격을 그날 기록으로 남깁니다.",
            "이 구역의 알리익스프레스 링크는 제휴 링크로, 구매가 이루어지면 일정액의 수수료를 제공받습니다.", "추적 목록",
-           sitemap_products=120, min_cards=30)
+           sitemap_products=160, min_cards=30)
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
 RATE = dict(customs.DEFAULT)   # 관세청 과세환율 (build()가 바꿈). 알리 상품의 관부가세 예상에 쓴다
 # 매일 아침 '오늘 내린 목록'을 알리는 카톡 오픈채팅방 (운영자가 방장, 관리자만 말하는 방). 비워 두면 카톡 버튼이 모두 사라진다
@@ -351,6 +352,8 @@ def ali_extra(c: dict) -> dict:
     out = {k: v for k, v in pairs if v}
     if isinstance(m.get("fee"), int):      # 0원(무료)도 뜻이 있는 값
         out["ship_fee"] = m["fee"]
+    if m.get("sd"):                        # 발송 정보를 물어본 상품 (답이 없었으면 ship_from이 없다)
+        out["ship_asked"] = True
     return out
 
 
@@ -359,7 +362,7 @@ def tax_of(c: dict, o: dict) -> dict | None:
     if CUR is not ALI:
         return None
     return customs.estimate(o.get("base_price"), RATE, category=c.get("category") or "", sub=c.get("sub") or "",
-                            title=c.get("title") or "", ship_from=c.get("ship_from"), fee=c.get("ship_fee"),
+                            title=c.get("raw_title") or c.get("title") or "", ship_from=c.get("ship_from"), fee=c.get("ship_fee"),
                             past_max=c.get("window_max") if (c.get("days_observed") or 0) >= 2 else None)
 
 
@@ -568,7 +571,7 @@ def kakao_box(slot: str) -> str:
 
 def share_text(c: dict, o: dict, d: dict | None, tax: dict | None, old: bool) -> tuple[str, str]:
     """공유할 때 같이 가는 (이름, 문구). 가격은 바뀌므로 확인한 날짜를 꼭 붙인다. index.html의 shareText와 같은 규칙."""
-    name = " ".join((c.get("title") or "").split())
+    name = " ".join((c.get("nm") or c.get("title") or "").split())
     name = name if len(name) <= 40 else name[:39].rstrip() + "…"
     t = checked_dt(o)
     if old or not t:
@@ -595,7 +598,9 @@ def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
 
 def json_ld(c: dict, o: dict, cat: str, canonical: str, site: str, stale: bool, cat_page: bool = True) -> str:
     """구글이 읽는 상품 정보(Product/Offer)와 경로(BreadcrumbList). 평점·리뷰처럼 없는 값, 없는 카테고리 페이지는 넣지 않는다."""
-    prod = {"@context": "https://schema.org", "@type": "Product", "name": c["title"],
+    name = c.get("nm") or c["title"]
+    prod = {"@context": "https://schema.org", "@type": "Product", "name": name,
+            **({"alternateName": c["raw_title"]} if c.get("nm") else {}),
             **({"brand": {"@type": "Brand", "name": c["brand_name"]}} if c.get("brand_name") else {}),
             "category": cat, "url": canonical}
     if c.get("image_url") and safe_url(c["image_url"]) != "#":
@@ -608,7 +613,7 @@ def json_ld(c: dict, o: dict, cat: str, canonical: str, site: str, stale: bool, 
                           "url": o["aff_url"], "seller": {"@type": "Organization", "name": CUR.name}}
     path = [(f"{CUR.short} 가격 내린 상품", f"{site}/{CUR.base}")] + ([(cat, f"{site}/{CUR.base}c/{cat_slug(cat)}.html")] if cat_page else [])
     crumbs = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": n, "name": name, "item": url} for n, (name, url) in enumerate(path + [(c["title"], canonical)], 1)]}
+        {"@type": "ListItem", "position": n, "name": name, "item": url} for n, (name, url) in enumerate(path + [(name, canonical)], 1)]}
     out = ""
     for obj in (prod, crumbs):
         txt = json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
@@ -674,14 +679,21 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     cur = o.get("base_price")
     cat = cat_name(c)
     canonical = f"{site}/{CUR.base}p/{pid}.html"
-    title = f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY"
+    nm, full = c.get("nm"), ""         # 알리만: '에디파이어 M60' 같은 짧은 이름 (names.py)
+    title = (f"{nm} 알리 가격 변동 기록 | PRICE VERIFY" if nm else f"{c['head']} 알리 가격 기록 | PRICE VERIFY" if c.get("head")
+             else f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY")
+    h1 = f"{nm} 알리 가격 변동 기록" if nm else f"{c['title']} 가격 기록"
+    if nm:
+        full = f'<p class="small full">알리 상품명: {e(c["raw_title"])}</p>'
     stats = ""
     if (c.get("days_observed") or 0) >= 2 and c.get("window_min"):
         stats = f" 최근 기록 최저 {won(c['window_min'])}, 평균 {won(c.get('window_avg'))}, 최고 {won(c.get('window_max'))}."
     tax = None if stale else tax_of(c, o)
     if tax and tax["s"] == "tax":
         stats = f" 관부가세 포함 예상 {customs.total_text(tax)}.{stats}"
-    desc = f"{c['title']} {CUR.short} 가격을 매일 기록합니다. 확인된 가격 {won(cur)}.{stats} 지금 싼지 비싼지 그래프로 확인하세요."
+    desc = f"{nm or c['title']} {CUR.short} 가격을 매일 기록합니다. 확인된 가격 {won(cur)}.{stats} 지금 싼지 비싼지 그래프로 확인하세요."
+    if nm:
+        desc += f" 알리 상품명: {names.clip(c['raw_title'], 40)}"
     cls, vtext = verdict(c, cur) if not stale else ("v-wait", f"최근 {CUR.best_word}에서 빠져 지금 가격은 {CUR.short}에서 확인해 주세요")
     rows = "".join(f"<tr><th>{md(p['d'])}</th><td>{won(p['p'])}</td></tr>" for p in reversed((c.get("spark") or [])[-14:]))
     enough = (c.get("days_observed") or 0) >= 7
@@ -702,7 +714,8 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
 <article class="product">
   <div class="pic">{img}</div>
   <div class="info">
-    <h1>{e(c['title'])} 가격 기록</h1>
+    <h1>{e(h1)}</h1>
+    {full}
     <p class="now-line"><span class="label">{'마지막으로 확인한 가격' if stale or c.get('aged') else '지금 가격'}</span> <b class="now">{won(cur)}</b></p>
     {tax_html(tax)}
     {drop_line}
@@ -760,7 +773,7 @@ def category_page(cat: str, drops: list, rest: list, site: str, updated: str, sl
     word = f"{cat} 알리 상품" if kind == "b" else f"{cat} 가격 내린 {CUR.short} 상품"
     title = (f"{cat} 알리익스프레스 가격 기록 · 오늘 내린 상품 | PRICE VERIFY" if kind == "b"
              else f"{word} · 오늘 할인 순 | PRICE VERIFY")
-    top = ", ".join(c["title"][:20] for c, _, _ in (drops or rest)[:3])
+    top = ", ".join(c.get("nm") or c["title"][:20] for c, _, _ in (drops or rest)[:3])
     desc = f"{CUR.short} {cat} 상품 {n:,}개의 가격을 매일 기록합니다. " + (f"오늘 내린 상품 {len(drops)}개: {top} 등." if drops else f"{top} 등.")
     lead = f"상품 {n:,}개의 가격을 매일 기록합니다. " + (
         f"오늘은 그중 {len(drops)}개가 내렸습니다." if drops else "오늘은 가격이 내린 상품이 없습니다.") + " 상품을 누르면 가격 기록을 볼 수 있습니다."
@@ -797,6 +810,7 @@ ABOUT = """<h1>PRICE VERIFY 소개</h1>
 <li>알리익스프레스 상품 2,400여 개의 한국 배송 원화 가격을 알리 공식 제휴 상품 정보로 하루 2번 확인합니다.</li>
 <li>하루에 여러 번 확인한 날은 그날 가장 낮은 가격을 그날의 기록으로 남깁니다.</li>
 <li>같은 상품이라도 옵션이나 묶음 수량이 다른 날의 기록은 같은 물건이 아니므로 비교에서 뺍니다.</li>
+<li>알리에서 받은 가격이 같은 모델의 다른 상품과 크게 다르거나, 한국으로 배송되는지 확인되지 않는 비싼 상품은 사이트에 올리지 않습니다.</li>
 </ul>
 <h2>'가격이 내렸다'는 어떻게 판단하나요</h2>
 <ul>
@@ -840,10 +854,72 @@ PRIVACY = """<h1>개인정보 처리방침</h1>
 
 
 # ---------------------------------------------------------------- 빌드
+FAR, JUMP = 3, 1.8            # 같은 모델 중간값의 3배 초과 / 다른 옵션일 때 기록의 1.8배 이상이면 믿지 않는다
+SHIP_ASK = 170_000           # 수집기가 발송 정보를 묻는 가격 (collector/ali_collect.py의 SHIP_MIN_PRICE)
+
+
+def unsure(c: dict, usual: float | None = None) -> str | None:
+    """알리 공식 자료가 실제와 다른 값을 준 것으로 보이는 상품인가. 아니면 None. (2026-12-27 실제 화면 29개와 대조해 찾은 경우들)
+    far  = 품절 옵션에 판매자가 걸어 둔 터무니없는 값 (8BitDo Ultimate 2: 실제 6만 원, 자료 68만 원)
+    jump = 대표 옵션이 바뀌면서 할인이 빠진 값 (8BitDo SN30 Pro: 실제 5만 4천 원, 자료 15만 원)
+    ship = 발송 정보를 물었는데 없다고 답한 비싼 상품. 확인한 4개 중 3개가 한국으로 보내지 않는 상품이었다"""
+    o = (c.get("offers") or [{}])[0]
+    price, v = o.get("base_price") or 0, str(o.get("vendor_item_id") or "")
+    if usual and price > usual * FAR:
+        return "far"
+    other = [p["p"] for p in c.get("spark") or [] if p.get("p") and str(p.get("v") or "") != v]
+    if v and other and (c.get("list_price") or 0) <= price and price >= min(other) * JUMP:
+        return "jump"
+    if price >= SHIP_ASK and c.get("ship_asked") and not c.get("ship_from"):
+        return "ship"
+    return None
+
+
+def drop_unsure(fresh: dict, archived: dict) -> dict[str, str]:
+    """가격이나 한국 배송이 확실하지 않은 알리 상품을 뺀다. 지난 기록이 멀쩡하면 '마지막으로 확인한 가격' 페이지로 남고, 그것도 이상하면 페이지째 뺀다.
+    한꺼번에 많이 걸리면 상품이 아니라 규칙이나 알리 자료 형식이 바뀐 것이므로 빼지 않고 알리기만 한다."""
+    rows = [{"id": pid, "title": c["title"], "brand": c.get("brand"), "price": c["offers"][0]["base_price"]} for pid, c in fresh.items()]
+    usual = {}
+    for same in names.group(rows).values():
+        if len(same) >= 3:
+            mid = sorted(r["price"] for r, _ in same)[len(same) // 2]
+            usual.update({r["id"]: mid for r, _ in same})
+    why = {pid: w for pid, c in fresh.items() if (w := unsure(c, usual.get(pid)))}
+    dear = sum(1 for c in fresh.values() if c["offers"][0]["base_price"] >= SHIP_ASK)
+    for kind, limit in (("far", len(fresh) * .02), ("jump", len(fresh) * .02), ("ship", dear * .2)):
+        hit = [pid for pid, w in why.items() if w == kind]
+        if len(hit) > max(5, limit):
+            print(f"::warning::알리 상품 {len(hit)}개가 한꺼번에 '{kind}'에 걸려 빼지 않았습니다. 규칙을 확인해 주세요: {', '.join(hit[:3])}")
+            why = {pid: w for pid, w in why.items() if w != kind}
+    for pid, w in why.items():
+        fresh.pop(pid)
+        if pid in archived and (w == "ship" or unsure(archived[pid], usual.get(pid))):
+            archived.pop(pid)
+    return why
+
+
+def name_products(entries: list, held: dict) -> None:
+    """알리 상품의 이름을 정한다(names.py). 원래 제목은 raw_title에 남기고, 목록에 보이는 title은 상표를 한글로 바꾼 것을 쓴다.
+    nm = 짧은 이름('에디파이어 M60'), head = 짧은 이름이 없는 상품의 페이지 제목용 이름. held = 지난번에 쓴 짧은 이름."""
+    rows = [{"id": pid, "title": c["title"], "brand": c.get("brand"), "volume": c.get("volume"), "price": o.get("base_price"), "stale": stale}
+            for pid, c, o, _d, stale in entries]
+    short = names.assign(rows, held)
+    head = names.heads({r["id"]: names.full_name(r["title"], r["brand"], short=True) for r in rows if r["id"] not in short}, short.values())
+    for pid, c, _o, _d, _stale in entries:
+        c["raw_title"] = c["title"]
+        c["title"] = names.full_name(c["title"], c.get("brand")) or c["title"]
+        if c.get("brand"):
+            c["brand_name"] = names.label_of(c["brand"], c.get("brand_name"))
+        c.pop("nm", None)
+        c.update({"nm": short[pid]} if pid in short else {"head": head[pid] or c["title"]})
+
+
 def sitemap_products(entries: list, site: str, today: str, n: int = SITEMAP_PRODUCTS) -> list[tuple]:
-    """사이트맵에 넣을 상품 페이지: 지금 가격이 있는 것 중 '지금 내린 상품' 먼저, 그다음 기록이 긴 순."""
+    """사이트맵에 넣을 상품 페이지: 지금 가격이 있는 것 중 (알리) 사람들이 많이 찾는 모델 먼저, '지금 내린 상품',
+    (알리) 모델명이 뚜렷한 것, 기록이 긴 순, (알리) 많이 팔린 순."""
     live = [(pid, c, d) for pid, c, o, d, stale in entries if not stale]
-    live.sort(key=lambda x: (x[2] is None, -(x[1].get("days_observed") or 0), str(x[0])))
+    live.sort(key=lambda x: (-names.searches(x[1].get("nm")), x[2] is None, not x[1].get("nm"),
+                             -(x[1].get("days_observed") or 0), -(x[1].get("volume") or 0), str(x[0])))
     return [(f"{site}/p/{page_id(pid)}.html", c.get("last_seen") or today) for pid, c, d in live[:n]]
 
 
@@ -942,9 +1018,16 @@ def hub_data(cats: list) -> str:
     return f'<script type="application/json" id="catData">{txt}</script>'
 
 
+def shown_name(c: dict, o: dict) -> dict:
+    """cards.json에 화면용 이름을 넣는다. 옵션이 바뀐 상품은 화면이 title_seen을 쓰므로 그것도 같이 바꾼다."""
+    if not c.get("raw_title"):
+        return {}
+    return {"title": c["title"], "offers": [dict(o, title_seen=c["title"]) if o.get("title_seen") else o]}
+
+
 def list_card(c: dict, o: dict, tax: dict | None) -> dict:
     """첫 화면 카드와 박스에 필요한 칸만. c는 같은 옵션 기록만 남긴 comparable() 결과라 화면에서 다시 거를 것이 없다."""
-    out = {k: c[k] for k in ("id", "title", "category", "image_url", "days_observed", "observed_since", "window_min", "window_avg",
+    out = {k: c[k] for k in ("id", "title", "nm", "category", "image_url", "days_observed", "observed_since", "window_min", "window_avg",
                              "window_max", "list_price", "excluded") if c.get(k)}
     out["spark"] = [{"d": p["d"], "p": p["p"]} for p in c.get("spark") or []]
     out["offers"] = [{"mall": o.get("mall"), "base_price": o.get("base_price"), "aff_url": o.get("aff_url"), "is_affiliate": True,
@@ -976,7 +1059,8 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
             ("  MIN_STATIC: 100,", "  MIN_STATIC: 30,"),
             ('href="about.html"', 'href="../about.html"'),
             ('src="assets/share.js"', 'src="../assets/share.js"'),
-            ('<meta name="naver-site-verification" content="d7f2901a5c4bb04bae4f4a9cfb07b045b218264e" />\n', ""),
+            ('<meta name="naver-site-verification" content="d7f2901a5c4bb04bae4f4a9cfb07b045b218264e" />\n'
+             '<meta name="msvalidate.01" content="D847F692F4AEED299C2337DF49A95F94" />\n', ""),
         ]
         for a, b in reps:
             assert a in s, a[:60]
@@ -1007,7 +1091,9 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             sl["last_seen"] = today
             fresh[str(c["id"])] = sl
     # 이전 기록과 합치기: 오늘 안 보인 상품도 60일 동안은 페이지 유지
+    held = {k: v["nm"] for k, v in (archive.get("items") or {}).items() if v.get("nm")}
     merged = {k: v for k, v in (archive.get("items") or {}).items() if (v.get("last_seen") or "") >= cutoff and mall_offer(v)}
+    dropped = drop_unsure(fresh, merged) if CUR is ALI else {}
     merged.update(fresh)
 
     for d in ("p", "c", "data") + (("b",) if CUR is ALI else ()):
@@ -1031,6 +1117,11 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             aged_drops += d is not None
             d, cv = None, dict(cv, aged=True)
         entries.append((pid, cv, o, d, stale))
+    if CUR is ALI:
+        name_products(entries, held)
+        for pid, c, _o, _d, _stale in entries:       # 짧은 이름은 다음 빌드에도 같은 상품이 갖도록 기록에 남긴다
+            merged[pid].pop("nm", None)
+            merged[pid].update({"nm": c["nm"]} if c.get("nm") else {})
 
     by_cat: dict[str, list] = {}
     for pid, c, o, d, stale in entries:
@@ -1102,19 +1193,20 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         # 처음에는 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
         {"generated_at": now.isoformat(), "tracked": len(fresh),
          "cards": [dict(fresh[str(c["id"])], **({"tax": taxes[str(c["id"])]} if str(c["id"]) in taxes else {}),
-                        **({"kind": kind_of[str(c["id"])]} if str(c["id"]) in kind_of else {}))
-                   for lst in by_cat.values() for c, _o, _d in lst if str(c["id"]) in fresh]},
+                        **({"kind": kind_of[str(c["id"])]} if str(c["id"]) in kind_of else {}), **shown_name(c, o))
+                   for lst in by_cat.values() for c, o, _d in lst if str(c["id"]) in fresh]},
         ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (base / "data" / "archive.json").write_text(json.dumps(
         {"generated_at": now.isoformat(), "items": merged}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     if CUR is ALI:
         (base / "data" / "customs.json").write_text(json.dumps(RATE), encoding="utf-8")
-    st = {"fresh": len(fresh), "pages": len(entries), "stale": sum(1 for x in entries if x[4]),
+    st = {"named": sum(1 for x in entries if x[1].get("nm") and not x[4]), "fresh": len(fresh), "pages": len(entries), "stale": sum(1 for x in entries if x[4]),
           "categories": len(by_cat), "drops": sum(len(v) for v in by_cat.values()), "brands": len(brand_list), "aged_drops": aged_drops}
     if CUR is ALI:
         kinds = [t["s"] for t in taxes.values()]
         st["tax"] = {k: kinds.count(k) for k in ("tax", "edge", "free", "kr")}
         st["usd"] = RATE["usd"]
+        st["unsure"] = {k: sorted(p for p, w in dropped.items() if w == k) for k in ("far", "jump", "ship")}
     return st, urls, {f"{CUR.base}p/{page_id(pid)}.html" for pid, _c, _o, _d, stale in entries if not stale}
 
 
@@ -1207,10 +1299,12 @@ def main() -> int:
             a = stats.get("ali") or {}
             f.write(f"### 사이트 빌드\n- 상품 페이지 {stats['pages']}개 (지금 가격 있는 것 {stats['fresh']}, 최근 60일 기록만 {stats['stale']})\n"
                     f"- 카테고리 페이지 {stats['categories']}개, 가격 내린 상품 {stats['drops']}개 (확인한 지 {MAX_AGE_H}시간 넘어 뺀 것 {stats['aged_drops']}개)\n- 사이트맵 주소 {stats['sitemap']}개\n- 전체 용량 {size / 1e6:.1f}MB\n"
-                    f"- 알리: 상품 {a.get('fresh', 0)}개, 내린 상품 {a.get('drops', 0)}개, 브랜드 페이지 {a.get('brands', 0)}개, "
+                    f"- 알리: 상품 {a.get('fresh', 0)}개(모델명 제목 {a.get('named', 0)}개), 내린 상품 {a.get('drops', 0)}개, 브랜드 페이지 {a.get('brands', 0)}개, "
                     f"기록 최장 {stats['ali_days']}일 → {'공개' if stats['ali_public'] else '비공개(검색 제외·첫 화면 연결 안 함)'}\n"
                     f"- 관부가세: {customs.rate_note(RATE)}, 과세 {(a.get('tax') or {}).get('tax', 0)}개 · 경계 {(a.get('tax') or {}).get('edge', 0)}개 · "
                     f"국내 발송 {(a.get('tax') or {}).get('kr', 0)}개\n"
+                    f"- 가격·한국 배송이 확실하지 않아 뺀 알리 상품 {sum(len(v) for v in (a.get('unsure') or {}).values())}개: "
+                    f"{', '.join(f'{k} {len(v)}' for k, v in (a.get('unsure') or {}).items())}\n"
                     f"- 링크 점검: 끊긴 링크 {lk['broken']}개, 첫 화면에서 갈 수 없는 상품 {lk['unreached']}개\n"
                     f"- 제휴링크 점검: 쿠팡 {bl['coupang']}개·알리 {bl['ali']}개 모두 본인 링크, 본인 링크가 아니라서 뺀 상품 {sum(len(i) for i, _ in off.values())}개\n")
     return 0
