@@ -39,6 +39,7 @@ import customs  # noqa: E402
 KST = timezone(timedelta(hours=9))
 ROOT = Path(__file__).resolve().parent.parent
 MALL = "쿠팡"
+PARTNER_ID = "AF8331009"   # 본인 쿠팡 파트너스 번호. 이 번호가 든 링크만 사이트에 올린다 (index.html의 CONFIG.PARTNER_ID와 같아야 함)
 GA_ID = "G-94YKD1HWTY"
 # 텔레그램·카톡에 쓰는 짧은 주소(?t, ?k)를 애널리틱스가 읽는 출처 표시로 바꾼다 (index.html과 같은 규칙, GA를 부르기 전에 실행)
 SHORT_SRC_JS = (r"(function(){var m=/^\?([tk])(?:[=&]|$)/.exec(location.search);if(m)history.replaceState(null,'',location.pathname"
@@ -47,6 +48,7 @@ MIN_PCT = 3            # 이보다 적게 내린 상품은 내린 상품으로 �
 MAX_PCT = 50
 MAX_SWING = 2
 KEEP_DAYS = 60
+FOREIGN_MAX, FOREIGN_RATE = 10, 0.02   # 본인 제휴링크가 아닌 상품이 이보다 많으면(10개 또는 2% 중 큰 쪽) 배포를 멈춘다
 MAX_AGE_H = 24         # 가격 확인이 최신 수집보다 이만큼 넘게 뒤처진 상품은 '오늘 내린 상품'에서 뺌
 # 새 사이트라 구글이 하루 몇 번밖에 안 온다. 사이트맵에는 중요한 페이지만 넣어서
 # 그 몇 번이 기록 긴 상품·지금 내린 상품부터 가게 한다(나머지 페이지는 그대로 있고 링크로 연결됨).
@@ -251,12 +253,39 @@ def fetch_archive(url: str) -> dict:
         return {}
 
 
+def own_link(mall: str, url: str | None) -> bool:
+    """본인 제휴링크인가. 쿠팡은 링크 안의 파트너스 번호까지 본다(번호가 안 보이는 짧은 링크는 확인할 수 없어 안 받는다).
+    알리는 번호가 암호화돼 있어 공식 제휴링크 주소인지까지만 본다. 알리 링크는 모두 본인 추적 아이디로 공식 API에서 받은 것이고,
+    등록 안 된 아이디로 부르면 API가 링크를 주지 않는다(2026-12-27 확인)."""
+    try:
+        u = urllib.parse.urlsplit(url or "")
+    except ValueError:
+        return False
+    if u.scheme != "https":
+        return False
+    if mall == MALL:
+        return (u.netloc == "link.coupang.com" and u.path.startswith("/re/")
+                and urllib.parse.parse_qs(u.query).get("lptag") == [PARTNER_ID])
+    return mall == ALI.name and u.netloc == "s.click.aliexpress.com" and len(u.path) > 4
+
+
+def _sale(c: dict, mall: str) -> list[dict]:
+    return [o for o in c.get("offers") or [] if o.get("mall") == mall and o.get("is_affiliate") and (o.get("base_price") or 0) > 0]
+
+
 def mall_offer(c: dict, mall: str | None = None) -> dict | None:
+    """그 몰의 지금 가격. 본인 제휴링크가 아니면 없는 것으로 본다."""
     mall = mall or CUR.name
-    for o in c.get("offers") or []:
-        if o.get("mall") == mall and o.get("is_affiliate") and (o.get("base_price") or 0) > 0:
-            return o
-    return None
+    return next((o for o in _sale(c, mall) if own_link(mall, o.get("aff_url"))), None)
+
+
+def foreign_links(cards: list[dict]) -> dict[str, tuple[list[str], int]]:
+    """몰마다 (본인 제휴링크가 아니라서 빠지는 상품 번호들, 전체 상품 수)."""
+    out = {}
+    for m in (COUPANG, ALI):
+        have = [c for c in cards if _sale(c, m.name)]
+        out[m.name] = ([str(c["id"]) for c in have if not mall_offer(c, m.name)], len(have))
+    return out
 
 
 def coupang_offer(c: dict) -> dict | None:
@@ -850,7 +879,8 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     (out / "sitemap.xml").write_text("\n".join(sm), encoding="utf-8")
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nDisallow: /ali/callback/\nSitemap: {site}/sitemap.xml\n", encoding="utf-8")
     flat = dict(stats.get("coupang") or {})
-    flat.update(sitemap=len(urls), ali=stats.get("ali"), ali_public=ali_public, ali_days=ali_days, links=check_links(out, live))
+    flat.update(sitemap=len(urls), ali=stats.get("ali"), ali_public=ali_public, ali_days=ali_days, links=check_links(out, live),
+                buy_links=check_buy_links(out))
     return flat
 
 
@@ -953,7 +983,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             sl["last_seen"] = today
             fresh[str(c["id"])] = sl
     # 이전 기록과 합치기: 오늘 안 보인 상품도 60일 동안은 페이지 유지
-    merged = {k: v for k, v in (archive.get("items") or {}).items() if (v.get("last_seen") or "") >= cutoff}
+    merged = {k: v for k, v in (archive.get("items") or {}).items() if (v.get("last_seen") or "") >= cutoff and mall_offer(v)}
     merged.update(fresh)
 
     for d in ("p", "c", "data") + (("b",) if CUR is ALI else ()):
@@ -1096,6 +1126,25 @@ def check_links(out: Path, must: set[str]) -> dict:
     return {"broken": len(broken), "unreached": len(lost), "sample": [f"{k} (← {v})" for k, v in list(broken.items())[:3]] + lost[:3]}
 
 
+SHOP_LINK = re.compile(r'''(?:href="|"(?:aff_url|url)":\s*")(https?://(?:[\w-]+\.)*(?:coupang\.com|coupa\.ng|aliexpress\.[a-z]+)(?![\w.-])[^"]*)"''')
+
+
+def check_buy_links(out: Path) -> dict:
+    """만든 파일 전체에서 쿠팡·알리로 나가는 링크를 찾아 본인 제휴링크인지 본다. 하나라도 아니면 main()이 배포를 멈춘다."""
+    n, bad = {MALL: 0, ALI.name: 0}, []
+    for f in sorted(out.rglob("*")):
+        if f.suffix not in (".html", ".json"):
+            continue
+        for url in SHOP_LINK.findall(f.read_text(encoding="utf-8")):
+            url = html.unescape(url)
+            mall = ALI.name if "aliexpress" in urllib.parse.urlsplit(url).netloc else MALL
+            if own_link(mall, url):
+                n[mall] += 1
+            else:
+                bad.append(f"{f.relative_to(out).as_posix()} → {url[:70]}")
+    return {"coupang": n[MALL], "ali": n[ALI.name], "bad": len(bad), "sample": bad[:3]}
+
+
 def main() -> int:
     site = (os.environ.get("SITE_URL") or "https://jslee1986.github.io/price-verify-site").rstrip("/")
     out = Path(os.environ.get("OUT_DIR") or ROOT / "_site")
@@ -1111,7 +1160,19 @@ def main() -> int:
         # 데이터가 비정상적으로 적으면 배포하지 않음 (빈 사이트가 올라가는 것 방지)
         print(f"상품이 {len(cards)}개뿐이라 빌드를 멈춥니다.")
         return 1
+    # 본인 제휴링크가 아닌 상품은 한두 개면 그 상품만 빼고, 많으면(API 키·링크 형식이 바뀐 경우) 멈춰서 지금 사이트를 그대로 둔다
+    off = foreign_links(cards)
+    for name, (ids, total) in off.items():
+        if len(ids) > max(FOREIGN_MAX, total * FOREIGN_RATE):
+            print(f"::error::{name} 상품 {total}개 중 {len(ids)}개가 본인 제휴링크가 아니라 배포를 멈춥니다(지금 사이트 유지). 예: {', '.join(ids[:3])}")
+            return 1
+        if ids:
+            print(f"::warning::{name} 상품 {len(ids)}개는 본인 제휴링크가 아니라 뺐습니다: {', '.join(ids[:5])}")
     stats = build(cards, archive, site, out, ali_archive, rate)
+    bl = stats["buy_links"]
+    if bl["bad"]:
+        print(f"::error::본인 제휴링크가 아닌 링크가 {bl['bad']}개 있어 배포를 멈춥니다(지금 사이트 유지): {' / '.join(bl['sample'])}")
+        return 1
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     print(json.dumps(dict(stats, site_mb=round(size / 1e6, 1)), ensure_ascii=False))
     lk = stats["links"]
@@ -1126,7 +1187,8 @@ def main() -> int:
                     f"기록 최장 {stats['ali_days']}일 → {'공개' if stats['ali_public'] else '비공개(검색 제외·첫 화면 연결 안 함)'}\n"
                     f"- 관부가세: {customs.rate_note(RATE)}, 과세 {(a.get('tax') or {}).get('tax', 0)}개 · 경계 {(a.get('tax') or {}).get('edge', 0)}개 · "
                     f"국내 발송 {(a.get('tax') or {}).get('kr', 0)}개\n"
-                    f"- 링크 점검: 끊긴 링크 {lk['broken']}개, 첫 화면에서 갈 수 없는 상품 {lk['unreached']}개\n")
+                    f"- 링크 점검: 끊긴 링크 {lk['broken']}개, 첫 화면에서 갈 수 없는 상품 {lk['unreached']}개\n"
+                    f"- 제휴링크 점검: 쿠팡 {bl['coupang']}개·알리 {bl['ali']}개 모두 본인 링크, 본인 링크가 아니라서 뺀 상품 {sum(len(i) for i, _ in off.values())}개\n")
     return 0
 
 

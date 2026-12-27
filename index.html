@@ -191,6 +191,7 @@ const CONFIG = {
   SUPABASE_URL: 'https://xccmyduakzegsgmtpxxv.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1',
   GA_ID: 'G-94YKD1HWTY',
+  PARTNER_ID: 'AF8331009',   // 본인 쿠팡 파트너스 번호. 이 번호가 든 링크만 보여 준다 (build_site.py의 PARTNER_ID와 같아야 함)
   LIMIT: 3000,
   CATS: 6,          // '전체'에 올릴 카테고리 수 (할인 센 순)
   PER_CAT: 3,       // '전체'에서 카테고리당 상품 수
@@ -225,6 +226,17 @@ const track = (name, params) => { try { window.gtag && gtag('event', name, param
 /* ---------- 안전 출력 ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safeUrl = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : '#'; } catch { return '#'; } };
+// 본인 제휴링크인지: 사이트를 만들 때도 거르지만, 만든 파일이 없어 DB에서 바로 읽을 때도 같은 기준으로 거른다
+const DEMO = new URLSearchParams(location.search).has('demo');
+const ownLink = u => {
+  if (DEMO) return true;
+  try {
+    const x = new URL(u);
+    if (x.protocol !== 'https:') return false;
+    return CONFIG.MALL === '쿠팡' ? x.host === 'link.coupang.com' && x.pathname.startsWith('/re/') && x.searchParams.get('lptag') === CONFIG.PARTNER_ID
+      : x.host === 's.click.aliexpress.com';
+  } catch { return false; }
+};
 const won = n => (n == null ? '-' : Math.round(n).toLocaleString('ko-KR') + '원');
 const ago = iso => {
   if (!iso) return '';
@@ -450,7 +462,7 @@ function buildCategories(cards) {
   ENTRIES = new Map();
   ALL = [];
   for (const raw of cards) {
-    const o = (raw.offers || []).find(o => o.mall === CONFIG.MALL && o.is_fresh && o.is_affiliate && o.base_price > 0);
+    const o = (raw.offers || []).find(o => o.mall === CONFIG.MALL && o.is_fresh && o.is_affiliate && o.base_price > 0 && ownLink(o.aff_url));
     if (!o) continue;
     const c = comparableView(raw, o);
     const cat = CAT_ALIAS[c.category] || c.category || '기타';
@@ -644,10 +656,9 @@ async function loadStatic() {
 }
 
 async function load() {
-  const demo = new URLSearchParams(location.search).has('demo');
   let cards;
   try {
-    if (demo) { const bar = document.getElementById('demoBar'); bar.textContent = '시연용 가상 데이터입니다. 실제 가격이 아닙니다.'; bar.style.display = 'block'; cards = demoData(); }
+    if (DEMO) { const bar = document.getElementById('demoBar'); bar.textContent = '시연용 가상 데이터입니다. 실제 가격이 아닙니다.'; bar.style.display = 'block'; cards = demoData(); }
     else cards = (await loadStatic().catch(() => null)) || await fetchAll();
   } catch (e) {
     document.getElementById('cats').innerHTML = `<p class="empty">가격 기록을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요. (${esc(e.message).slice(0, 120)})</p>`;

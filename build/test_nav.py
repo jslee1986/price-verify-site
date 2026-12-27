@@ -14,6 +14,14 @@ import build_site as b  # noqa: E402
 RATE = {"usd": 1337.88, "date": "2026-12-26", "src": "customs"}
 
 
+def cp_link(pid, partner=b.PARTNER_ID):
+    return f"https://link.coupang.com/re/AFFSDP?lptag={partner}&pageKey={pid[3:]}&itemId=1&vendorItemId=2&traceid=V0-1"
+
+
+def buy_link(pid, mall):
+    return cp_link(pid) if mall == "쿠팡" else f"https://s.click.aliexpress.com/s/{pid}"
+
+
 def card(pid, title, cat, price, was=None, mall="쿠팡", **note):
     now = datetime.now(b.KST)
     days = [(now - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(9, -1, -1)]
@@ -22,7 +30,7 @@ def card(pid, title, cat, price, was=None, mall="쿠팡", **note):
             "spark": [{"d": d, "p": p, "v": "v", "q": 1} for d, p in zip(days, ps)], "days_observed": 10, "observed_since": days[0],
             "window_min": min(ps), "window_max": max(ps), "window_avg": round(sum(ps) / 10), "current_best": price,
             "last_checked": now.isoformat(),
-            "offers": [{"mall": mall, "base_price": price, "aff_url": "https://example.com", "is_affiliate": True, "is_fresh": True,
+            "offers": [{"mall": mall, "base_price": price, "aff_url": buy_link(pid, mall), "is_affiliate": True, "is_fresh": True,
                         "checked_at": now.isoformat(), "vendor_item_id": "v", "unit_qty": 1, "in_stock": True}]}
 
 
@@ -165,6 +173,82 @@ class Nav(unittest.TestCase):
             b.build(json.loads(json.dumps(CARDS)), {}, "https://example.com", Path(d) / "s", {}, RATE)
             for path in self.KAKAO:
                 self.assertNotIn('class="kko', (Path(d) / "s" / path).read_text(encoding="utf-8"), path)
+
+    def test_only_own_affiliate_links_pass(self):
+        ok = cp_link("cp-1")
+        for url in (ok, ok.replace("AFFSDP", "AFFTDP")):
+            self.assertTrue(b.own_link("쿠팡", url), url)
+        for url in (cp_link("cp-1", "AF1234567"), ok.replace("&pageKey", "&lptag=AF1234567&pageKey"), ok.replace("lptag=AF8331009&", ""),
+                    ok.replace("https:", "http:"), "https://www.coupang.com/vp/products/1", "https://link.coupang.com/a/abc",
+                    "https://link.coupang.com.evil.com/re/AFFSDP?lptag=AF8331009", "https://s.click.aliexpress.com/s/x1", "", None):
+            self.assertFalse(b.own_link("쿠팡", url), url)
+        self.assertTrue(b.own_link("알리익스프레스", "https://s.click.aliexpress.com/s/x1"))
+        for url in ("https://ko.aliexpress.com/item/1.html", "http://s.click.aliexpress.com/s/x1", "https://s.click.aliexpress.com/", ok, None):
+            self.assertFalse(b.own_link("알리익스프레스", url), url)
+
+    def test_someone_elses_link_never_reaches_the_site(self):
+        cards = json.loads(json.dumps(CARDS))
+        cards[0]["offers"][0]["aff_url"] = cp_link("cp-0", "AF1234567")
+        cards[31]["offers"][0]["aff_url"] = "https://ko.aliexpress.com/item/101.html"
+        gone = json.loads(json.dumps(cards[1]))                       # 지난 기록에 남아 있던 남의 링크도 거른다
+        gone.update(id="cp-900", last_seen=datetime.now(b.KST).strftime("%Y-%m-%d"))
+        gone["offers"][0]["aff_url"] = "https://www.coupang.com/vp/products/900"
+        self.assertEqual(b.foreign_links(cards), {"쿠팡": (["cp-0"], 30), "알리익스프레스": ([cards[31]["id"]], 35)})
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "site"
+            st = b.build(cards, {"items": {"cp-900": gone}}, "https://example.com", out, {}, RATE)
+            self.assertFalse((out / "p" / "cp-0.html").exists() or (out / "p" / "cp-900.html").exists())
+            self.assertFalse((out / "ali" / "p" / f"{cards[31]['id']}.html").exists())
+            self.assertEqual((st["fresh"], st["ali"]["fresh"], st["buy_links"]["bad"]), (29, 34, 0), st["buy_links"])
+            text = "".join(f.read_text(encoding="utf-8") for f in out.rglob("*") if f.suffix in (".html", ".json"))
+            self.assertFalse(re.search(r"AF1234567|www\.coupang\.com|ko\.aliexpress\.com", text))
+
+    def test_every_buy_button_is_an_own_link(self):
+        self.assertEqual(self.st["buy_links"]["bad"], 0, self.st["buy_links"])
+        self.assertGreaterEqual(self.st["buy_links"]["coupang"], 30)
+        self.assertGreaterEqual(self.st["buy_links"]["ali"], 35)
+        for f in list((self.out / "p").glob("*.html")) + list((self.out / "ali" / "p").glob("*.html")):
+            btn = re.search(r'<a class="btn" href="([^"]+)"', f.read_text(encoding="utf-8"))
+            self.assertTrue(b.own_link("알리익스프레스" if "ali" in f.parts else "쿠팡", b.html.unescape(btn[1])), f.name)
+
+    def test_checker_notices_a_foreign_link(self):
+        for bad in ('<a class="btn" href="https://www.coupang.com/vp/products/1">', '<a href="https://ko.aliexpress.com/item/1.html">',
+                    '{"aff_url": "https://link.coupang.com/re/AFFSDP?lptag=AF1234567&amp;pageKey=1"}', '{"url":"https://coupa.ng/abc"}'):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / "x.html").write_text(f'<a href="{b.html.escape(cp_link("cp-1"))}">' + bad, encoding="utf-8")
+                got = b.check_buy_links(Path(d))
+                self.assertEqual((got["bad"], got["coupang"]), (1, 1), bad)
+
+    def _run_main(self, cards):
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d) / "in.json", Path(d) / "site"
+            src.write_text(json.dumps(cards), encoding="utf-8")
+            env = {"INPUT_JSON": str(src), "OUT_DIR": str(out), "SITE_URL": "https://example.com", "GITHUB_STEP_SUMMARY": ""}
+            with unittest.mock.patch.dict(b.os.environ, env), unittest.mock.patch("builtins.print") as said:
+                return b.main(), " ".join(str(c.args[0]) for c in said.call_args_list), out.exists()
+
+    def test_publishing_stops_when_many_links_are_foreign(self):
+        cards = json.loads(json.dumps(CARDS))
+        for c in cards[:11]:
+            c["offers"][0]["aff_url"] = cp_link(c["id"], "AF1234567")
+        code, said, built = self._run_main(cards)
+        self.assertEqual((code, built), (1, False))
+        self.assertIn("배포를 멈춥니다", said)
+        code, said, _ = self._run_main(json.loads(json.dumps(CARDS))[:1] + cards[11:] + [dict(cards[0], id="cp-901")])
+        self.assertEqual(code, 0)                                     # 한 개뿐이면 그 상품만 빼고 올린다
+        self.assertIn("cp-901", said)
+
+    def test_publishing_stops_when_a_foreign_link_slips_in(self):
+        real = b.product_page
+        with unittest.mock.patch.object(b, "product_page", lambda *a, **k: real(*a, **k) + '<a href="https://www.coupang.com/">쿠팡</a>'):
+            code, said, _ = self._run_main(CARDS)
+        self.assertEqual(code, 1)
+        self.assertIn("본인 제휴링크가 아닌 링크", said)
+
+    def test_first_screen_uses_the_same_partner_number(self):
+        page = self.page("index.html")
+        self.assertIn(f"PARTNER_ID: '{b.PARTNER_ID}'", page)
+        self.assertIn("ownLink(o.aff_url)", page)
 
     def test_about_page_leads_home(self):
         self.assertIn('<a class="logo" href="./">', self.page("about.html"))
