@@ -862,7 +862,7 @@ SHIP_ASK = 170_000           # 수집기가 발송 정보를 묻는 가격 (coll
 
 
 def unsure(c: dict, usual: float | None = None) -> str | None:
-    """알리 공식 자료가 실제와 다른 값을 준 것으로 보이는 상품인가. 아니면 None. (2026-12-27 실제 화면 29개와 대조해 찾은 경우들)
+    """알리 공식 자료가 실제와 다른 값을 준 것으로 보이는 상품인가. 아니면 None. (2026-12-27 실제 화면 30개와 대조해 찾은 경우들: 27개 일치, 2개 틀림, 1개는 신규 회원가만 보여 알 수 없음)
     far  = 품절 옵션에 판매자가 걸어 둔 터무니없는 값 (8BitDo Ultimate 2: 실제 6만 원, 자료 68만 원)
     ship = 발송 정보를 물었는데 없다고 답한 비싼 상품. 확인한 4개 중 3개가 한국으로 보내지 않는 상품이었다"""
     price = ((c.get("offers") or [{}])[0]).get("base_price") or 0
@@ -897,7 +897,7 @@ def drop_unsure(fresh: dict, archived: dict) -> dict[str, str]:
 
 
 def rise_note(c: dict, o: dict) -> str:
-    """할인 표시가 사라지면서 값이 확 오른 상품에 붙이는 안내. 정말 할인이 끝난 것도 있고(확인한 4개 중 3개), 알리 자료에서만 할인이 빠져
+    """할인 표시가 사라지면서 값이 확 오른 상품에 붙이는 안내. 정말 할인이 끝난 것도 있고(확인한 4개 중 2개), 알리 자료에서만 할인이 빠져
     실제보다 비싸게 온 것도 있어서(8BitDo SN30 Pro: 화면 5만 4천 원, 자료 15만 원) 빼지 않고 확인하라고 알린다."""
     cur, low = o.get("base_price") or 0, min((p["p"] for p in c.get("spark") or [] if p.get("p")), default=0)
     if CUR is not ALI or not low or (c.get("list_price") or 0) > cur or cur < low * RISE:
