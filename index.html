@@ -48,6 +48,30 @@
   .summary{font-size:13.5px;line-height:1.6;color:var(--sub);background:var(--card);border-radius:12px;padding:10px 13px;margin:10px 0 0;max-width:72ch;word-break:keep-all}
   .summary b{color:var(--ink)}
   .summary span{display:block;margin-top:7px;padding-top:7px;border-top:1px solid var(--line)}
+  /* 알리: 넓은 화면에서 제목 오른쪽 빈자리에 두는 할인코드 박스. 좁은 화면은 옆자리가 없어 숨기고 '할인코드' 탭으로 들어간다 */
+  .codes{display:none}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  @media (min-width:960px){
+    .intro.two{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 24px}
+    .codes:not([hidden]){display:flex;flex-direction:column;gap:9px;background:var(--good-soft);border-radius:14px;padding:12px}
+    .codes .ch{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 2px}
+    .codes h2{margin:0;font-size:15.5px;line-height:1.4;letter-spacing:-.02em}
+    .codes .ch a{font-size:13px;font-weight:700;color:var(--good);white-space:nowrap;text-underline-offset:3px}
+    .codes ul{flex:1;list-style:none;margin:0;padding:0;display:grid;grid-auto-rows:1fr;gap:8px}
+    .codes li:nth-child(n+3){display:none}
+    .codes li a{position:relative;height:100%;display:grid;grid-template-columns:64px minmax(0,1fr);align-content:center;gap:2px 11px;background:var(--card);border-radius:10px;padding:7px 11px 7px 7px;text-decoration:none}
+    .codes li a:hover .n{text-decoration:underline}
+    .codes img{grid-row:1/3;width:64px;height:64px;object-fit:contain;background:var(--photo);border-radius:7px;mix-blend-mode:multiply}
+    .codes .n{align-self:end;font-size:13.5px;line-height:1.35;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .codes .w{align-self:start;font-size:12.5px;color:var(--mute);white-space:nowrap}
+    .codes .w i{font-style:normal}
+    .codes .w b{font-size:16px;letter-spacing:-.02em;color:var(--good)}
+  }
+  @media (min-width:1200px){
+    .intro.two{grid-template-columns:minmax(0,600px) minmax(0,1fr);gap:0 28px}
+    .codes ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .codes li:nth-child(n+3){display:block}
+  }
   .claim{font-size:12px;color:var(--mute);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .claim.tx{color:#8a5a00;white-space:normal;overflow:visible;word-break:keep-all}
   .taxbox{background:#f3f4f6;color:var(--sub);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.55;word-break:keep-all}
@@ -67,8 +91,6 @@
   .cpy.ok{background:var(--good);color:#fff}
   .cmp{background:#f3f4f6;color:var(--sub);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.55;word-break:keep-all}
   .cmp b{display:block;font-size:14.5px;color:var(--ink)}
-  .cmp.up,.cmp.rise{background:var(--warn-soft);color:var(--warn)}
-  .cmp.up b,.cmp.rise b{color:var(--warn)}
   .cmp.down,.cmp.cut{background:var(--down-soft);color:var(--down)}
   .cmp.down b,.cmp.cut b{color:var(--down)}
 
@@ -155,7 +177,6 @@
   .verdict{font-size:14px;font-weight:700;border-radius:10px;padding:9px 12px}
   .v-low,.v-cheap{background:var(--down-soft);color:var(--down)}
   .v-mid{background:#eef0f3;color:var(--sub)}
-  .v-high{background:var(--warn-soft);color:var(--warn)}
   .optnote{font-size:12.5px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:7px 10px}
   footer{color:var(--mute);font-size:12.5px;padding:28px 0 40px}
   .policy{background:none;border:0;padding:0;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:12.5px;margin-left:6px}
@@ -191,9 +212,12 @@
 
 <main>
   <div class="wrap intro">
+    <div>
     <h1>오늘 주목해볼 가격인하 쿠팡상품</h1>
     <p class="lead">쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.</p>
     <!--HUB_SUMMARY-->
+    </div>
+    <!--CODE_BOX-->
   </div>
   <nav class="tabs" aria-label="카테고리"><div class="wrap" id="tabs" role="tablist"><!--CAT_TABS--></div></nav>
   <div class="wrap">
@@ -350,12 +374,12 @@ function judgeCandidate(c, cur) {
 }
 
 function verdictOf(c, cur) {
-  if ((c.days_observed || 0) < 7 || !c.window_avg) return null;      // 기록이 7일보다 짧으면 판정 칸 자체를 두지 않는다
+  if ((c.days_observed || 0) < 7 || !c.window_avg) return null;      // 기록이 7일보다 짧거나 평소보다 비싼 때는 판정 칸 자체를 두지 않는다
   if (cur === c.window_min && c.window_max <= c.window_min) return { cls: 'v-mid', text: '기록하는 동안 가격이 그대로입니다' };
   if (cur <= c.window_min) return { cls: 'v-low', text: '지금 쌈 · 기록된 가격 중 최저' };
   const r = (cur - c.window_avg) / c.window_avg;
   if (r <= -0.05) return { cls: 'v-cheap', text: '평소보다 쌈' };
-  if (r >= 0.05) return { cls: 'v-high', text: '평소보다 비쌈 · 기다려보세요' };
+  if (r >= 0.05) return null;
   return { cls: 'v-mid', text: '보통 가격' };
 }
 
@@ -552,6 +576,8 @@ let LIST = null;           // 지금 탭에서 이어 보여 줄 안 내린 상�
 
 function render(cards) {
   const { shown, all } = buildCategories(cards);
+  if (STATIC) (CAT.picks || []).forEach(fromFile);            // 할인코드 박스의 상품: 목록을 불러오기 전에도 누르면 상품 박스가 열리게
+  if ($('codes')) $('codes').hidden = !STATIC;                // DB에서 바로 읽은 때는 코드가 아직 살아 있는지 모르므로 숨긴다
   VIEW = { shown, all, total: cards.length };
   const slug = new Map(CAT.cats.map(c => [c.name, c.slug])), down = new Set(all.map(s => s.name));
   const code = STATIC && CAT.cats.find(c => c.code);          // 알리만: 할인코드 되는 상품 모아 보기

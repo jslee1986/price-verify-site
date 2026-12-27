@@ -327,7 +327,7 @@ class Unsure(unittest.TestCase):
 
     def test_sudden_rise_gets_a_note(self):
         _st, out = self.make()
-        note = "최근 기록(최저 54,500원)보다 크게 오른 값입니다."
+        note = "할인이 잠깐 빠진 값일 수 있습니다. 알리 화면에서 지금 가격을 확인해 주세요."
         have = [f.relative_to(out / "ali").as_posix() for f in (out / "ali").rglob("*") if f.suffix in (".html", ".json") and note in f.read_text(encoding="utf-8")]
         self.assertIn("p/ali-910.html", have)
         self.assertTrue(any(x.startswith("data/c/electronics") for x in have), have)

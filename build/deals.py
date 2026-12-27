@@ -19,7 +19,6 @@ CROWD = 0.08       # 하루 사이 이 비율 넘는 상품이 같은 쪽으로 
 MIN_ITEMS = 300    # 전날과 비교할 상품이 이보다 적은 날은 판단하지 않는다
 LONGEST = 20       # 세일이 이보다 길게 이어지면 끝난 날을 놓친 것으로 보고 세일 얘기를 하지 않는다
 RECENT = 28        # 이보다 오래전에 끝난 세일과는 비교하지 않는다 (기록은 30일치)
-BIG = 1.8          # 세일 때의 이 배수 이상이면 알리 화면에서도 확인하라고 적는다
 
 
 def won(n) -> str:
@@ -103,7 +102,8 @@ def next_sale(now: date) -> str | None:
 # ---------------------------------------------------------------- 상품 하나의 세일 비교
 def sale_of(spark: list, cur, st: dict | None) -> dict | None:
     """{"s": 종류, "p": 견준 값, "h": 제목, "t": 설명}. spark는 지금과 같은 옵션의 기록만.
-    세일 뒤: up 더 비쌈 / same 같음 / down 더 쌈,  세일 중: cut 세일 전보다 내림 / flat 그대로 / rise 더 비쌈"""
+    세일 뒤: down 더 쌈 / same 같음,  세일 중: cut 세일 전보다 내림 / flat 그대로.
+    그때보다 비싸진 상품은 아무 말도 하지 않는다 (2026-12-27 운영자 결정. 값은 그래프와 날짜별 기록에 그대로 나온다)"""
     pts = [p for p in spark or [] if (p.get("p") or 0) > 0]
     if not st or not cur or not pts:
         return None
@@ -111,33 +111,22 @@ def sale_of(spark: list, cur, st: dict | None) -> dict | None:
         before = [p for p in pts if p["d"] < st["start"]]
         if not before or (day_of(st["start"]) - day_of(before[-1]["d"])).days > 10:
             return None
-        ref, when = before[-1]["p"], ko(before[-1]["d"])
-        gap, tail = abs(cur - ref), f"세일 시작 전({when})에는 {won(ref)}이었습니다."
-        if cur <= ref * (1 - MOVE):
-            return {"s": "cut", "p": ref, "h": f"세일 전보다 {won(gap)} 내림", "t": tail}
+        ref, tail = before[-1]["p"], f"세일 시작 전({ko(before[-1]['d'])})에는 {won(before[-1]['p'])}이었습니다."
         if cur >= ref * (1 + MOVE):
-            return {"s": "rise", "p": ref, "h": f"세일 중인데 {won(gap)} 더 비쌈", "t": tail}
-        return {"s": "flat", "p": ref, "h": "세일 중이지만 값은 그대로", "t": tail}
-    win = [p for p in pts if st["start"] <= p["d"] <= st["end"]]
-    if not win:
-        return None
-    ref, end = min(p["p"] for p in win), ko(st["end"])
-    gap = abs(cur - ref)
-    if cur >= ref * (1 + MOVE):
-        after = next((p for p in pts if p["d"] > st["end"]), None)      # 세일이 끝나자마자 오른 것만 세일 탓으로 본다
-        if not after or (day_of(after["d"]) - day_of(st["end"])).days > 2 or after["p"] < ref * (1 + MOVE):
             return None
-        text = f"{end}에 끝난 세일 때보다 지금이 {won(gap)} 비쌉니다."
-        if st.get("next"):
-            text += f" 다음 알리 세일은 {ko(st['next'])}쯤입니다."
-        if cur >= ref * BIG:
-            text += " 차이가 크니 알리 화면에서도 확인해 주세요."
-        return {"s": "up", "p": ref, "h": f"지난 세일 때 {won(ref)}", "t": text}
+        if cur <= ref * (1 - MOVE):
+            return {"s": "cut", "p": ref, "h": f"세일 전보다 {won(ref - cur)} 내림", "t": tail}
+        return {"s": "flat", "p": ref, "h": "세일 중이지만 값은 그대로", "t": tail}
+    win = [p["p"] for p in pts if st["start"] <= p["d"] <= st["end"]]
+    if not win or cur >= min(win) * (1 + MOVE):
+        return None
+    ref = min(win)
+    tail = f"{ko(st['end'])}에 끝난 세일 때는 {won(ref)}이었습니다."
     if cur <= ref * (1 - MOVE):
-        return {"s": "down", "p": ref, "h": f"지난 세일 때보다 {won(gap)} 쌈", "t": f"{end}에 끝난 세일 때는 {won(ref)}이었습니다."}
-    if gap < 1:
-        return {"s": "same", "p": ref, "h": "지난 세일 때와 같은 값", "t": f"{end}에 끝난 세일 때도 {won(ref)}이었습니다."}
-    return {"s": "same", "p": ref, "h": "지난 세일 때와 거의 같은 값", "t": f"{end}에 끝난 세일 때는 {won(ref)}으로, 지금과 {won(gap)} 차이입니다."}
+        return {"s": "down", "p": ref, "h": f"지난 세일 때보다 {won(ref - cur)} 쌈", "t": tail}
+    if abs(cur - ref) < 1:
+        return {"s": "same", "p": ref, "h": "지난 세일 때와 같은 값", "t": tail.replace("때는", "때도")}
+    return {"s": "same", "p": ref, "h": "지난 세일 때와 거의 같은 값", "t": tail}
 
 
 # ---------------------------------------------------------------- 화면 문구
@@ -146,11 +135,8 @@ def hub_line(st: dict | None, kinds: list[str]) -> str:
     if not st:
         return ""
     if st["on"]:
-        n = kinds.count("cut")
-        return (f"지금 <b>알리 세일 중</b>입니다({ko(st['start'])} 시작). 세일 전 값을 아는 상품 {len(kinds):,}개 가운데 "
-                f"실제로 3% 넘게 내린 것은 <b>{n:,}개</b>입니다.")
-    text = f"지난 알리 세일은 <b>{ko(st['end'])}</b>에 끝났습니다. 그때보다 비싸진 상품이 지금 <b>{kinds.count('up'):,}개</b>입니다."
-    return text + (f" 다음 세일은 <b>{ko(st['next'])}쯤</b> 열립니다." if st.get("next") else "")
+        return f"지금 <b>알리 세일 중</b>입니다({ko(st['start'])} 시작). 세일 전보다 3% 넘게 내린 상품은 <b>{kinds.count('cut'):,}개</b>입니다."
+    return f"다음 알리 세일은 <b>{ko(st['next'])}쯤</b> 열립니다." if st.get("next") else ""
 
 
 def answers(code: dict | None, sale: dict | None, st: dict | None) -> list[tuple[str, str]]:
@@ -159,12 +145,8 @@ def answers(code: dict | None, sale: dict | None, st: dict | None) -> list[tuple
     if code:
         out.append(("쓸 수 있는 할인코드가 있나요?", f"네. 할인코드 {code['c']}를 알리 결제 화면의 '프로모션 코드' 칸에 넣으면 {won(code['off'])} 더 빠져 "
                     f"{won(code['p'])}이 됩니다. {limits(code['end'])}"))
-    if sale and st and not st["on"] and sale["s"] in ("up", "same"):
-        nxt = f" 알리는 보통 매달 1일에 세일을 여니 급하지 않다면 {ko(st['next'])}쯤 다시 확인해 보세요." if st.get("next") else ""
-        if sale["s"] == "up":
-            a = f"{ko(st['end'])}에 끝난 지난 세일 때는 {won(sale['p'])}이었습니다.{nxt} 다음 세일에서 같은 값이 된다는 보장은 없습니다."
-        else:
-            a = (f"{ko(st['end'])}에 끝난 지난 세일 때도 지금과 같은 {won(sale['p'])}이었습니다." if "거의" not in sale["h"]
-                 else f"{ko(st['end'])}에 끝난 지난 세일 때는 {won(sale['p'])}으로 지금과 거의 같았습니다.") + " 기다려도 크게 달라지지 않을 수 있습니다."
-        out.append(("세일 때까지 기다리는 게 나을까요?", a))
+    if sale and st and not st["on"] and sale["s"] == "same":
+        a = (f"{ko(st['end'])}에 끝난 지난 세일 때도 지금과 같은 {won(sale['p'])}이었습니다." if "거의" not in sale["h"]
+             else f"{ko(st['end'])}에 끝난 지난 세일 때는 {won(sale['p'])}으로 지금과 거의 같았습니다.")
+        out.append(("세일 때까지 기다리는 게 나을까요?", a + " 기다려도 크게 달라지지 않을 수 있습니다."))
     return out
