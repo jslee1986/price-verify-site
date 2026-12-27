@@ -50,14 +50,11 @@ h2 span,.jump span{color:var(--mute);font-weight:500;margin-left:3px}
 .cpy.ok{background:var(--good);color:#fff}
 .cmp{background:#f3f4f6;color:var(--sub);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.55;word-break:keep-all}
 .cmp b{display:block;font-size:14.5px;color:var(--ink)}
-.cmp.up,.cmp.rise{background:var(--warn-soft);color:var(--warn)}
-.cmp.up b,.cmp.rise b{color:var(--warn)}
 .cmp.down,.cmp.cut{background:var(--down-soft);color:var(--down)}
 .cmp.down b,.cmp.cut b{color:var(--down)}
 .verdict{font-size:14px;font-weight:700;border-radius:10px;padding:9px 12px}
 .v-low,.v-cheap{background:var(--down-soft);color:var(--down)}
 .v-mid{background:#eef0f3;color:var(--sub)}
-.v-high{background:var(--warn-soft);color:var(--warn)}
 .v-wait{background:#f3f4f6;color:var(--mute);font-weight:600}
 .btn{display:block;text-align:center;text-decoration:none;background:var(--ink);color:#fff;font-weight:700;padding:12px;border-radius:10px;margin-top:4px}
 .btn:hover{background:#000}

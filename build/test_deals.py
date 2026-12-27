@@ -78,32 +78,33 @@ class Sale(unittest.TestCase):
     def test_one_product_after_a_sale(self):
         st = {"on": False, "start": "2026-12-21", "end": "2026-12-23", "next": "2027-01-01"}
         f = lambda ps, cur=None: deals.sale_of(days(ps), cur or ps[-1], st)
-        up = f([58093, 58093, 126400, 126400, 126400, 126400])                      # 유그린 160W 충전기의 실제 기록
-        self.assertEqual((up["s"], up["h"]), ("up", "지난 세일 때 58,093원"))
-        self.assertEqual(up["t"], "12월 23일에 끝난 세일 때보다 지금이 68,307원 비쌉니다. 다음 알리 세일은 1월 1일쯤입니다. 차이가 크니 알리 화면에서도 확인해 주세요.")
-        self.assertNotIn("차이가 크니", f([90300, 90300, 94000, 94000, 94000, 94000])["t"])
-        # 세일이 끝나고 며칠 뒤에 오른 것은 세일 탓으로 말하지 않는다 (8BitDo SN30 Pro: 알리 자료가 틀린 값을 준 경우)
+        # 세일 때보다 비싸진 상품은 아무 말도 하지 않는다 (유그린 160W 충전기, 8BitDo SN30 Pro의 실제 기록)
+        self.assertIsNone(f([58093, 58093, 126400, 126400, 126400, 126400]))
         self.assertIsNone(f([54700, 54700, 54600, 54500, 151400, 151400]))
+        self.assertIsNone(f([90300, 90300, 94000, 94000, 94000, 94000]))
         self.assertEqual(f([100, 100, 100, 100, 100, 100])["t"], "12월 23일에 끝난 세일 때도 100원이었습니다.")
-        self.assertEqual(f([121361, 121361, 123696, 123568, 123568, 123568])["h"], "지난 세일 때와 거의 같은 값")
-        self.assertEqual(f([43000, 43000, 43000, 43000, 36700, 36700])["h"], "지난 세일 때보다 6,300원 쌈")
+        near = f([121361, 121361, 123696, 123568, 123568, 123568])
+        self.assertEqual((near["s"], near["h"], near["t"]), ("same", "지난 세일 때와 거의 같은 값", "12월 23일에 끝난 세일 때는 121,361원이었습니다."))
+        down = f([43000, 43000, 43000, 43000, 36700, 36700])
+        self.assertEqual((down["s"], down["h"], down["t"]), ("down", "지난 세일 때보다 6,300원 쌈", "12월 23일에 끝난 세일 때는 43,000원이었습니다."))
         self.assertIsNone(f([100, 100, 100]))                                        # 세일 때 기록이 없는 상품
         self.assertIsNone(deals.sale_of(days([100, 100]), 100, None))
-        self.assertNotIn("다음 알리 세일", deals.sale_of(days([80, 80, 100, 100, 100, 100]), 100, dict(st, next=None))["t"])
 
     def test_one_product_during_a_sale(self):
         st = {"on": True, "start": "2026-12-26"}
         f = lambda ps: deals.sale_of(days(ps), ps[-1], st)
         self.assertEqual((f([100000, 90000, 88000])["s"], f([100000, 90000, 88000])["h"]), ("cut", "세일 전보다 12,000원 내림"))
         self.assertEqual(f([100000, 90000, 88000])["t"], "세일 시작 전(12월 25일)에는 100,000원이었습니다.")
-        self.assertEqual((f([100, 100, 100])["s"], f([100, 100, 110])["s"]), ("flat", "rise"))
+        self.assertEqual(f([100, 100, 100])["s"], "flat")
+        self.assertIsNone(f([100, 100, 110]))                                       # 세일 중에 오히려 비싸진 상품
         self.assertIsNone(f([88000, 88000]))                                        # 세일 전 기록이 없음
 
     def test_first_screen_line(self):
         st = {"on": False, "start": "2026-12-21", "end": "2026-12-23", "next": "2027-01-01"}
-        self.assertEqual(deals.hub_line(st, ["up", "up", "same"]),
-                         "지난 알리 세일은 <b>12월 23일</b>에 끝났습니다. 그때보다 비싸진 상품이 지금 <b>2개</b>입니다. 다음 세일은 <b>1월 1일쯤</b> 열립니다.")
-        self.assertIn("실제로 3% 넘게 내린 것은 <b>1개</b>", deals.hub_line({"on": True, "start": "2027-01-01"}, ["cut", "flat", "rise"]))
+        self.assertEqual(deals.hub_line(st, ["down", "same"]), "다음 알리 세일은 <b>1월 1일쯤</b> 열립니다.")
+        self.assertEqual(deals.hub_line(dict(st, next=None), ["same"]), "")
+        self.assertEqual(deals.hub_line({"on": True, "start": "2027-01-01"}, ["cut", "flat"]),
+                         "지금 <b>알리 세일 중</b>입니다(1월 1일 시작). 세일 전보다 3% 넘게 내린 상품은 <b>1개</b>입니다.")
         self.assertEqual(deals.hub_line(None, []), "")
 
 
@@ -179,27 +180,73 @@ class Pages(unittest.TestCase):
     def test_after_sale_comparison(self):
         ali_st, _ = self.build(self.after_sale(self.cards()))
         self.assertFalse(ali_st["sale"]["on"])
-        self.assertGreater(ali_st["sale"]["n"]["up"], 5)
-        self.assertIn("지난 알리 세일은", self.page("ali/index.html"))
-        self.assertNotIn("지난 알리 세일은", self.page("index.html"))
-        up = next(c for c in json.loads(self.page("ali/data/c/electronics-1.json")) if (c.get("sale") or {}).get("s") == "up")
-        page = html.unescape(self.page(f"ali/p/{up['id']}.html"))
-        self.assertIn(up["sale"]["h"], page)
-        self.assertIn(up["sale"]["t"], page)
+        self.assertEqual(set(ali_st["sale"]["n"]), {"same"})
+        self.assertIn("다음 알리 세일은", self.page("ali/index.html"))
+        self.assertNotIn("다음 알리 세일은", self.page("index.html"))
+        same = next(c for c in json.loads(self.page("ali/data/c/electronics-1.json")) if c.get("sale"))
+        page = html.unescape(self.page(f"ali/p/{same['id']}.html"))
+        self.assertIn(same["sale"]["h"], page)
+        self.assertIn(same["sale"]["t"], page)
         self.assertIn("세일 때까지 기다리는 게 나을까요?", page)
         self.assertNotIn('class="cmp', self.page("p/cp-3.html"))                    # 쿠팡 상품에는 없다
 
-    def test_price_that_rose_after_a_sale_is_explained_once(self):
-        cards = self.cards()
-        self.after_sale(cards)
+    def test_nothing_is_said_about_dearer_products(self):
+        """비싸진 상품은 세일 비교·판정·첫 화면 어디에서도 비싸졌다고 말하지 않는다 (숫자와 그래프는 그대로 둔다)."""
+        cards = self.after_sale(self.cards())
         c = next(x for x in cards if x["id"] == "ali-100")
         for j, p in enumerate(c["spark"]):
             p["p"] = 40000 if j < len(c["spark"]) - 2 else c["current_best"]        # 세일이 끝나고 두 배 넘게
-        c["note"] = json.dumps({**json.loads(c["note"]), "lp": None})
+        c.update(window_min=40000, window_avg=50000, note=json.dumps({**json.loads(c["note"]), "lp": None}))
+        k = next(x for x in cards if x["id"] == "cp-7")                             # 평균보다 25% 비싼 쿠팡 상품
+        k["spark"] = [dict(p, p=8000 if i < 9 else 10007) for i, p in enumerate(k["spark"])]
+        k.update(window_min=8000, window_avg=8000)
         self.build(cards)
-        page = self.page("ali/p/ali-100.html")
-        self.assertIn('class="cmp up"', page)
-        self.assertNotIn("small rise", page)
+        told = re.compile("비싸졌|비싸진|더 비쌈|비쌉니다|보다 비쌈|기다려 보세요|기다려보세요|크게 오른|% 높습니다")
+        out = Path(self.dir.name) / "site"
+        for f in list(out.rglob("*.html")) + list(out.rglob("*.json")):
+            self.assertIsNone(told.search(f.read_text(encoding="utf-8")), f)
+        for path, low, avg in (("ali/p/ali-100.html", "40,000원", "50,000원"), ("p/cp-7.html", "8,000원", "8,000원")):
+            page = self.page(path)
+            self.assertNotIn('class="verdict', page)
+            self.assertNotIn('class="cmp', page)
+            self.assertNotIn("지금 사도 될까요?", page)
+            self.assertIn(f"<tr><th>최근 30일 최저</th><td>{low}</td></tr><tr><th>최근 30일 평균</th><td>{avg}</td></tr>", page)
+            self.assertIn(f"평균은 {avg}, 가장 높았던 가격은", page)
+        self.assertIn("할인이 잠깐 빠진 값일 수 있습니다", self.page("ali/p/ali-100.html"))     # 값을 확인하라는 안내는 남긴다
+
+    def test_code_box_on_the_first_screen(self):
+        """넓은 화면 오른쪽 할인코드 박스: 브랜드마다 하나씩, 관부가세가 붙는 상품과 모르는 브랜드는 빼고 네 개까지."""
+        more = [ali(910, "Edifier MR4 모니터 스피커", "가전·전자기기", "스피커", 76159, b="edifier", bn="에디파이어", **self.note),
+                ali(911, "QCY GT2 헤드셋", "가전·전자기기", "휴대용 오디오 & 영상", 49842, b="qcy", bn="QCY", **self.note),
+                ali(912, "이름 없는 손전등", "조명", "손전등", 45000, **self.note),
+                ali(913, "Ulanzi 조명", "조명", "손전등", 300000, b="ulanzi", bn="울란지", **self.note)] + [
+                ali(920 + i, f"브랜드{i} 충전기", "가전·전자기기", "충전기", 60000 + i, b=f"brand{i}", bn=f"브랜드{i}", **self.note) for i in range(4)]
+        ali_st, st = self.build(self.cards() + more)
+        self.assertEqual((ali_st["codes"], st["links"]["broken"], st["links"]["unreached"]), (9, 0, 0))
+        hub = self.page("ali/index.html")
+        box = re.search(r'<section class="codes" id="codes".*?</section>', hub, re.S)[0]
+        ids = re.findall(r'<a href="p/(ali-\d+)\.html" data-detail="\1">', box)
+        self.assertEqual((len(ids), len(set(ids))), (4, 4))
+        self.assertEqual(sum(i in ("ali-900", "ali-910") for i in ids), 1)                # 에디파이어는 둘 다 코드가 되지만 하나만
+        self.assertFalse({"ali-912", "ali-913"} & set(ids))
+        self.assertIn('<a href="c/code.html" data-tab="할인코드">9개 모두 보기</a>', box)
+        self.assertIn('class="wrap intro two"', hub)
+        picks = json.loads(re.search(r'id="catData">(.*?)</script>', hub)[1])["picks"]
+        self.assertEqual([c["id"] for c in picks], ids)
+        for c in picks:                                                                   # 박스에 적힌 값 = 누르면 뜨는 박스의 값
+            self.assertIn(f"<b>{c['code']['p']:,}원</b>", box)
+            self.assertIn(f"{c['offers'][0]['base_price']:,}원", box)
+            self.assertTrue(b.own_link("알리익스프레스", c["offers"][0]["aff_url"]))
+        cp = self.page("index.html")
+        self.assertNotIn('id="codes"', cp)
+        self.assertIn('class="wrap intro"', cp)
+
+    def test_no_box_without_codes(self):
+        self.build([c for c in self.cards() if c["id"] != "ali-900"])
+        hub = self.page("ali/index.html")
+        self.assertNotIn('id="codes"', hub)
+        self.assertNotIn("<!--CODE_BOX-->", hub)
+        self.assertNotIn('"picks"', hub)
 
 
 if __name__ == "__main__":

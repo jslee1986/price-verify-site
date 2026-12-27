@@ -369,6 +369,11 @@ def tax_of(c: dict, o: dict) -> dict | None:
                             past_max=c.get("window_max") if (c.get("days_observed") or 0) >= 2 else None)
 
 
+def tax_info(t: dict | None) -> dict | None:
+    """첫 화면(index.html)이 그대로 보여 줄 관부가세 문구."""
+    return t and {"s": t["s"], "card": customs.card_text(t), "text": customs.sentence(t, RATE), **({"sum": customs.total_text(t)} if t["s"] == "tax" else {})}
+
+
 def tax_html(t: dict | None) -> str:
     if not t:
         return ""
@@ -463,7 +468,7 @@ def judge(c: dict, cur: int) -> dict | None:
 
 
 def verdict(c: dict, cur: int) -> tuple[str, str]:
-    """(모양, 문구). 기록이 7일보다 짧으면 빈 값이라 판정 칸 자체가 없다."""
+    """(모양, 문구). 기록이 7일보다 짧거나 평소보다 비싼 때는 빈 값이라 판정 칸 자체가 없다 (비싼 쪽은 말하지 않고 숫자와 그래프만 둔다)."""
     if (c.get("days_observed") or 0) < 7 or not c.get("window_avg"):
         return "", ""
     if (c.get("window_max") or 0) <= (c.get("window_min") or 0) == cur:
@@ -474,7 +479,7 @@ def verdict(c: dict, cur: int) -> tuple[str, str]:
     if r <= -0.05:
         return "v-cheap", "평소보다 쌈"
     if r >= 0.05:
-        return "v-high", "평소보다 비쌈: 기다려 보세요"
+        return "", ""
     return "v-mid", "보통 가격"
 
 
@@ -660,20 +665,20 @@ def faq_html(c: dict, cur, stale: bool, tax: dict | None = None, state: dict | N
     elif enough:
         avg, lo = c["window_avg"], c.get("window_min")
         diff = round((cur - avg) / avg * 100)
+        a = ""
         if lo and cur == lo == c.get("window_max"):
             a = f"기록하는 동안 {won(cur)} 그대로였습니다. 오르내린 적이 없어 지금이 특별히 싼 때는 아닙니다."
         elif lo and cur <= lo:
             a = f"지금 가격 {won(cur)}은 최근 30일 기록 중 가장 낮습니다. 최근 평균 {won(avg)}보다 {won(avg - cur)} 쌉니다."
         elif diff <= -5:
             a = f"지금 가격 {won(cur)}은 최근 30일 평균 {won(avg)}보다 {abs(diff)}% 낮습니다."
-        elif diff >= 5:
-            a = f"지금 가격 {won(cur)}은 최근 30일 평균 {won(avg)}보다 {diff}% 높습니다. 급하지 않다면 기다려 보는 것도 방법입니다."
-        else:
+        elif diff < 5:
             a = f"지금 가격 {won(cur)}은 최근 30일 평균 {won(avg)}과 비슷한 보통 수준입니다."
-        qa.append(("지금 사도 될까요?", a))
+        if a:
+            qa.append(("지금 사도 될까요?", a))
         ld = low_day(c)
         qa.append(("최근 가장 쌌던 가격은 얼마인가요?",
-                   f"최근 30일 기록 중 가장 낮았던 가격은 {won(lo)}{f'({md(ld)})' if ld else ''}, "
+                   f"최근 30일 기록 중 가장 낮았던 가격은 {won(lo)}{f'({md(ld)})' if ld else ''}, 평균은 {won(avg)}, "
                    f"가장 높았던 가격은 {won(c.get('window_max'))}입니다."))
     if not stale:
         qa += deals.answers(c.get("code"), c.get("sale"), state)
@@ -705,8 +710,8 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     title = (f"{nm} 알리 가격 변동 기록 | PRICE VERIFY" if nm else f"{c['head']} 알리 가격 기록 | PRICE VERIFY" if c.get("head")
              else f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY")
     h1 = f"{nm} 알리 가격 변동 기록" if nm else f"{c['title']} 가격 기록"
-    sale, code = c.get("sale"), c.get("code")
-    rise = "" if stale or (sale and sale["s"] == "up") else rise_note(c, o)      # 세일이 끝나서 오른 값이면 세일 비교가 설명한다
+    code = c.get("code")
+    rise = "" if stale else rise_note(c, o)
     if nm:
         full = f'<p class="small full">알리 상품명: {e(c["raw_title"])}</p>'
     stats = ""
@@ -819,6 +824,7 @@ def category_page(cat: str, drops: list, rest: list, site: str, updated: str, sl
 
 
 CODE_TAB, CODE_SLUG = "할인코드", "code"      # 알리 첫 화면의 '할인코드' 탭과 그 페이지(c/code.html)
+CODE_PICKS = 4                               # 첫 화면 오른쪽 할인코드 박스에 올릴 상품 수
 
 
 def code_page(items: list, site: str, updated: str, today: str) -> str:
@@ -953,7 +959,7 @@ def rise_note(c: dict, o: dict) -> str:
     cur, low = o.get("base_price") or 0, min((p["p"] for p in c.get("spark") or [] if p.get("p")), default=0)
     if CUR is not ALI or not low or (c.get("list_price") or 0) > cur or cur < low * RISE:
         return ""
-    return f"최근 기록(최저 {won(low)})보다 크게 오른 값입니다. 할인이 잠깐 빠졌을 수 있으니 알리 화면에서 지금 가격을 확인해 주세요."
+    return "할인이 잠깐 빠진 값일 수 있습니다. 알리 화면에서 지금 가격을 확인해 주세요."
 
 
 def name_products(entries: list, held: dict) -> None:
@@ -1073,8 +1079,32 @@ def hub_tabs(cats: list) -> str:
         f'{f"<span>{c["n"]}개</span>" if c.get("code") else ""}</a>' for c in cats)
 
 
-def hub_data(cats: list) -> str:
-    txt = json.dumps({"part": LIST_PART, "cats": cats}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+def code_picks(coded: list) -> list:
+    """첫 화면 오른쪽 할인코드 박스에 올릴 상품. 아는 브랜드에서 하나씩만 골라 한 브랜드로 차지 않게 하고, 관부가세가 붙는 상품은 뺀다."""
+    out, seen = [], set()
+    for c, o, _d in coded:
+        t = tax_of(c, o)
+        if c.get("brand") and c["brand"] not in seen and c.get("image_url") and not (t and t["s"] in ("tax", "edge")):
+            seen.add(c["brand"])
+            out.append((c, o))
+    return out[:CODE_PICKS]
+
+
+def code_box(picks: list, total: int) -> str:
+    """넓은 화면에서 제목 오른쪽 빈자리에 두는 할인코드 박스. 누르면 상품 박스가 열리고, '모두 보기'는 할인코드 탭을 누른 것과 같다.
+    휴대폰은 옆자리가 없어서 보이지 않고 '할인코드' 탭으로 들어간다."""
+    if not picks:
+        return ""
+    li = "".join(
+        f'<li><a href="p/{page_id(c["id"])}.html" data-detail="{e(c["id"])}"><img src="{e(safe_url(c["image_url"]))}" alt="" loading="lazy" referrerpolicy="no-referrer">'
+        f'<span class="n">{e(c.get("nm") or c["title"])}</span><span class="w">{won(o["base_price"])} <i aria-hidden="true">→</i> '
+        f'<span class="sr">코드 넣으면</span> <b>{won(c["code"]["p"])}</b></span></a></li>' for c, o in picks)
+    return (f'<section class="codes" id="codes" aria-labelledby="codesH"><div class="ch"><h2 id="codesH">할인코드 넣으면 더 싼 상품</h2>'
+            f'<a href="c/{CODE_SLUG}.html" data-tab="{CODE_TAB}">{total}개 모두 보기</a></div><ul>{li}</ul></section>')
+
+
+def hub_data(cats: list, picks: list = ()) -> str:
+    txt = json.dumps({"part": LIST_PART, "cats": cats, **({"picks": list(picks)} if picks else {})}, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
     return f'<script type="application/json" id="catData">{txt}</script>'
 
 
@@ -1099,19 +1129,22 @@ def list_card(c: dict, o: dict, tax: dict | None) -> dict:
 
 
 def extras(c: dict, o: dict) -> dict:
-    """첫 화면 박스에 넣을 할인코드·세일 비교·값이 크게 오른 상품 안내."""
+    """첫 화면 박스에 넣을 할인코드·세일 비교·가격을 한 번 더 확인하라는 안내."""
     out = {k: c[k] for k in ("code", "sale") if c.get(k)}
-    if (c.get("sale") or {}).get("s") != "up" and (note := rise_note(c, o)):
+    if note := rise_note(c, o):
         out["warn"] = note
     return out
 
 
-def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str, cats: list = (), state: dict | None = None) -> str:
-    """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭을 넣는다."""
+def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str, cats: list = (), state: dict | None = None, coded: list = ()) -> str:
+    """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭·(알리) 할인코드 박스를 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
     s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state)).replace("<!--KAKAO_BOX-->", kakao_box("list"))
-    s = s.replace("<!--CAT_TABS-->", hub_tabs(cats)).replace("<!--CAT_DATA-->", hub_data(cats))
+    picks = code_picks(coded)
+    s = s.replace("<!--CODE_BOX-->", code_box(picks, len(coded))).replace('<div class="wrap intro">', f'<div class="wrap intro{" two" if picks else ""}">')
+    s = s.replace("<!--CAT_TABS-->", hub_tabs(cats)).replace(
+        "<!--CAT_DATA-->", hub_data(cats, [list_card(c, o, tax_info(tax_of(c, o))) for c, o in picks]))
     if CUR is ALI:
         reps = [
             ("<title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE VERIFY</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE VERIFY</title>"),
@@ -1180,8 +1213,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         stale = pid not in fresh
         t = None if stale else tax_of(cv, o)
         if t:
-            taxes[pid] = {"s": t["s"], "card": customs.card_text(t), "text": customs.sentence(t, RATE),
-                          **({"sum": customs.total_text(t)} if t["s"] == "tax" else {})}
+            taxes[pid] = tax_info(t)
         d = None if stale else judge(cv, o.get("base_price"))
         if not stale and not checked_recently(o, newest):   # 하루 넘게 다시 못 본 가격은 '오늘 내린 상품'이 아님
             aged_drops += d is not None
@@ -1271,7 +1303,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
                 kind_of.update({str(x[0]["id"]): label for x in items})
         cats.append(row)
 
-    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl, site, cats, state), encoding="utf-8")
+    (base / "index.html").write_text(hub_page(entries, by_cat, nav, root, surl, site, cats, state, coded), encoding="utf-8")
     (base / "data" / "cards.json").write_text(json.dumps(
         # 처음에는 '오늘 내린 상품'만 그리므로 그 상품만 담는다 (전부 담으면 알리 3.7MB·쿠팡 2.2MB로 휴대폰에서 느림)
         {"generated_at": now.isoformat(), "tracked": len(fresh),
