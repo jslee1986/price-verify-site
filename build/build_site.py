@@ -683,6 +683,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     title = (f"{nm} 알리 가격 변동 기록 | PRICE VERIFY" if nm else f"{c['head']} 알리 가격 기록 | PRICE VERIFY" if c.get("head")
              else f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY")
     h1 = f"{nm} 알리 가격 변동 기록" if nm else f"{c['title']} 가격 기록"
+    rise = "" if stale else rise_note(c, o)
     if nm:
         full = f'<p class="small full">알리 상품명: {e(c["raw_title"])}</p>'
     stats = ""
@@ -718,6 +719,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     {full}
     <p class="now-line"><span class="label">{'마지막으로 확인한 가격' if stale or c.get('aged') else '지금 가격'}</span> <b class="now">{won(cur)}</b></p>
     {tax_html(tax)}
+    {f'<p class="small rise">{e(rise)}</p>' if rise else ''}
     {drop_line}
     {claim}
     <div class="verdict {cls}">{e(vtext)}</div>
@@ -854,22 +856,18 @@ PRIVACY = """<h1>개인정보 처리방침</h1>
 
 
 # ---------------------------------------------------------------- 빌드
-FAR, JUMP = 3, 1.8            # 같은 모델 중간값의 3배 초과 / 다른 옵션일 때 기록의 1.8배 이상이면 믿지 않는다
+FAR = 3                      # 같은 모델 중간값의 이 배수를 넘으면 믿지 않는다
+RISE = 1.8                   # 할인 표시 없이 최근 최저의 이 배수 이상이면 안내를 붙인다
 SHIP_ASK = 170_000           # 수집기가 발송 정보를 묻는 가격 (collector/ali_collect.py의 SHIP_MIN_PRICE)
 
 
 def unsure(c: dict, usual: float | None = None) -> str | None:
     """알리 공식 자료가 실제와 다른 값을 준 것으로 보이는 상품인가. 아니면 None. (2026-12-27 실제 화면 29개와 대조해 찾은 경우들)
     far  = 품절 옵션에 판매자가 걸어 둔 터무니없는 값 (8BitDo Ultimate 2: 실제 6만 원, 자료 68만 원)
-    jump = 대표 옵션이 바뀌면서 할인이 빠진 값 (8BitDo SN30 Pro: 실제 5만 4천 원, 자료 15만 원)
     ship = 발송 정보를 물었는데 없다고 답한 비싼 상품. 확인한 4개 중 3개가 한국으로 보내지 않는 상품이었다"""
-    o = (c.get("offers") or [{}])[0]
-    price, v = o.get("base_price") or 0, str(o.get("vendor_item_id") or "")
+    price = ((c.get("offers") or [{}])[0]).get("base_price") or 0
     if usual and price > usual * FAR:
         return "far"
-    other = [p["p"] for p in c.get("spark") or [] if p.get("p") and str(p.get("v") or "") != v]
-    if v and other and (c.get("list_price") or 0) <= price and price >= min(other) * JUMP:
-        return "jump"
     if price >= SHIP_ASK and c.get("ship_asked") and not c.get("ship_from"):
         return "ship"
     return None
@@ -886,7 +884,7 @@ def drop_unsure(fresh: dict, archived: dict) -> dict[str, str]:
             usual.update({r["id"]: mid for r, _ in same})
     why = {pid: w for pid, c in fresh.items() if (w := unsure(c, usual.get(pid)))}
     dear = sum(1 for c in fresh.values() if c["offers"][0]["base_price"] >= SHIP_ASK)
-    for kind, limit in (("far", len(fresh) * .02), ("jump", len(fresh) * .02), ("ship", dear * .2)):
+    for kind, limit in (("far", len(fresh) * .02), ("ship", dear * .2)):
         hit = [pid for pid, w in why.items() if w == kind]
         if len(hit) > max(5, limit):
             print(f"::warning::알리 상품 {len(hit)}개가 한꺼번에 '{kind}'에 걸려 빼지 않았습니다. 규칙을 확인해 주세요: {', '.join(hit[:3])}")
@@ -896,6 +894,15 @@ def drop_unsure(fresh: dict, archived: dict) -> dict[str, str]:
         if pid in archived and (w == "ship" or unsure(archived[pid], usual.get(pid))):
             archived.pop(pid)
     return why
+
+
+def rise_note(c: dict, o: dict) -> str:
+    """할인 표시가 사라지면서 값이 확 오른 상품에 붙이는 안내. 정말 할인이 끝난 것도 있고(확인한 4개 중 3개), 알리 자료에서만 할인이 빠져
+    실제보다 비싸게 온 것도 있어서(8BitDo SN30 Pro: 화면 5만 4천 원, 자료 15만 원) 빼지 않고 확인하라고 알린다."""
+    cur, low = o.get("base_price") or 0, min((p["p"] for p in c.get("spark") or [] if p.get("p")), default=0)
+    if CUR is not ALI or not low or (c.get("list_price") or 0) > cur or cur < low * RISE:
+        return ""
+    return f"최근 기록(최저 {won(low)})보다 크게 오른 값입니다. 할인이 잠깐 빠졌을 수 있으니 알리 화면에서 지금 가격을 확인해 주세요."
 
 
 def name_products(entries: list, held: dict) -> None:
@@ -1034,6 +1041,8 @@ def list_card(c: dict, o: dict, tax: dict | None) -> dict:
                       "is_fresh": True, "checked_at": o.get("checked_at")}]
     if tax:
         out["tax"] = tax
+    if note := rise_note(c, o):
+        out["warn"] = note
     return out
 
 
@@ -1206,7 +1215,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         kinds = [t["s"] for t in taxes.values()]
         st["tax"] = {k: kinds.count(k) for k in ("tax", "edge", "free", "kr")}
         st["usd"] = RATE["usd"]
-        st["unsure"] = {k: sorted(p for p, w in dropped.items() if w == k) for k in ("far", "jump", "ship")}
+        st["unsure"] = {k: sorted(p for p, w in dropped.items() if w == k) for k in ("far", "ship")}
     return st, urls, {f"{CUR.base}p/{page_id(pid)}.html" for pid, _c, _o, _d, stale in entries if not stale}
 
 

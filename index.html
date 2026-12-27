@@ -404,6 +404,7 @@ function detailHtml(e) {
       </div>
     </div>
     ${taxBox(c)}
+    ${c.warn ? `<div class="optnote">${esc(c.warn)}</div>` : ''}
     <div class="verdict ${v.cls}">${v.text}</div>
     <div class="buy"><a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
        data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 <small>(${ago(o.checked_at)} 확인)</small></a>${shareButton(e)}</div>
