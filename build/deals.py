@@ -3,6 +3,8 @@
 할인코드: 알리가 제휴 파트너에게 홍보하라고 주는 상품별 코드. 수집기(price-verify)가 가격과 함께 하루 2번 받아 note에 남긴다.
   pc 코드 / pn 이 금액 이상 살 때 / po 할인액 / pe 끝나는 날 / pq 남은 수량
   2026-12-27 에디파이어 M60 결제 화면에서 확인: 123,568원 + AF12EDF → 119,442원 (자료의 po 4,126원과 같음)
+  자료에 있어도 안 되는 코드가 있다(남은 수량이 1,763개로 나오는데 '다른 쇼퍼가 이미 받은 쿠폰'이라고 거절된 것도 있었다).
+  그래서 결제 화면에 넣어 본 기록(book, build/codes.py)을 같이 본다. 안 되는 코드는 빼고, 되는 코드에는 확인한 날짜를 붙인다.
 
 세일: 알리 세일이 시작하거나 끝나는 날에는 상품 수백 개의 값이 하루 사이에 같은 쪽으로 움직인다.
   (12월 21~23일 브랜드데이가 끝난 24일에는 비교한 2,066개 중 333개가 3% 넘게 올랐고, 보통 날은 1~5%였다)
@@ -19,6 +21,9 @@ CROWD = 0.08       # 하루 사이 이 비율 넘는 상품이 같은 쪽으로 
 MIN_ITEMS = 300    # 전날과 비교할 상품이 이보다 적은 날은 판단하지 않는다
 LONGEST = 20       # 세일이 이보다 길게 이어지면 끝난 날을 놓친 것으로 보고 세일 얘기를 하지 않는다
 RECENT = 28        # 이보다 오래전에 끝난 세일과는 비교하지 않는다 (기록은 30일치)
+# 알리는 다른 할인을 먼저 뺀 금액으로 '얼마 이상 살 때'를 따진다(쿠폰 이용약관 3.4). 첫 구매 할인 약 2달러가 붙은 계정에서
+# 63,600원짜리가 60,889원이 되어 61,720원 조건에 걸린 일이 있어(2026-12-28), 이만큼 여유가 없는 상품에는 그 말을 붙인다
+FIRST = 3_000
 
 
 def won(n) -> str:
@@ -44,16 +49,45 @@ def promo_of(m: dict) -> dict | None:
     return {"code": code, "need": need, "off": off, "end": end}
 
 
-def code_of(promo: dict | None, price, today: str) -> dict | None:
-    """이 상품 하나만 사도 지금 쓸 수 있는 코드. {"c": 코드, "p": 코드 넣은 값, "off": 할인액, "t": 안내}. 첫 화면은 이 문구를 그대로 보여 준다."""
+def code_of(promo: dict | None, price, today: str, book: dict | None = None) -> dict | None:
+    """이 상품 하나만 사도 지금 쓸 수 있는 코드. {"c": 코드, "p": 코드 넣은 값, "off": 할인액, "t": 안내, "end": 끝나는 날,
+    "ok": 확인한 날(있으면), "tight": 첫 구매 계정은 금액이 모자랄 수 있음(있으면)}. 첫 화면은 이 문구를 그대로 보여 준다. book = 결제 화면에 넣어 본 기록 (codes.read)"""
     if not promo or not price or promo["end"] < today or price < promo["need"] or promo["off"] > price * 0.7:
         return None
-    return {"c": promo["code"], "p": round(price) - promo["off"], "off": promo["off"],
-            "t": f"알리 결제 화면의 '프로모션 코드' 칸에 넣으면 {won(promo['off'])} 더 빠집니다. {limits(promo['end'])}", "end": promo["end"]}
+    if promo["code"] in (book or {}).get("dead", ()):
+        return None
+    k = {"c": promo["code"], "p": round(price) - promo["off"], "off": promo["off"], "end": promo["end"]}
+    if seen := (book or {}).get("ok", {}).get(promo["code"]):
+        k["ok"] = seen
+    k["t"] = f"알리 결제 화면의 '프로모션 코드' 칸에 넣으면 {won(promo['off'])} 더 빠집니다. {limits(k)}"
+    if price - FIRST < promo["need"] and promo["need"] > FIRST:
+        k["tight"] = 1
+        k["t"] += f" 이 코드는 {won(promo['need'])} 이상 살 때 쓸 수 있어서, 첫 구매 할인이 붙은 계정은 금액이 모자랄 수 있습니다."
+    if (big := site_code_of(book, price)) and big["off"] >= promo["off"] + 1_000:
+        k["t"] += f" 아무 상품에나 쓰는 코드({big['c']})는 {about(big['off'])} 할인이라 더 나을 수 있습니다."
+    return k
 
 
-def limits(end: str) -> str:
-    return f"{ko(end)}까지이고, 수량이 떨어졌거나 이미 쓴 계정이면 안 될 수 있습니다."
+def site_code_of(book: dict | None, price) -> dict | None:
+    """아무 상품에나 쓰는 코드 가운데 이 값에서 가장 많이 깎이는 것. 이 상품으로 확인한 것은 아니므로 문구를 조심스럽게 쓴다."""
+    fit = [s for s in (book or {}).get("site", ()) if price and price - FIRST >= s["need"]]
+    if not fit:
+        return None
+    s = max(fit, key=lambda x: x["off"])
+    return {"c": s["c"], "p": round(price) - s["off"], "off": s["off"], "end": s["end"], "ok": s["ok"], "all": 1,
+            "t": f"아무 상품에나 쓰는 알리 할인코드입니다. 결제 화면의 '프로모션 코드' 칸에 넣으세요. {ko(s['ok'])}에 되는 코드임을 확인했고 {ko(s['end'])}까지입니다. "
+                 "행사에서 빠진 상품이거나 수량이 떨어지면 안 될 수 있습니다."}
+
+
+def about(n) -> str:
+    """달러로 정해진 금액은 환율 따라 조금씩 달라지므로 백 원 단위로 '약'을 붙인다."""
+    return f"약 {round(n, -2):,}원"
+
+
+def limits(k: dict) -> str:
+    if k.get("ok"):
+        return f"{ko(k['ok'])}에 되는 코드임을 확인했고 {ko(k['end'])}까지입니다. 수량이 떨어졌거나 이미 쓴 계정이면 안 될 수 있습니다."
+    return f"{ko(k['end'])}까지이고, 아직 결제 화면에서 확인하지 못한 코드라 안 될 수 있습니다."
 
 
 # ---------------------------------------------------------------- 세일이 시작한 날·끝난 날
@@ -142,9 +176,12 @@ def hub_line(st: dict | None, kinds: list[str]) -> str:
 def answers(code: dict | None, sale: dict | None, st: dict | None) -> list[tuple[str, str]]:
     """상품 페이지 '자주 묻는 질문'에 넣을 (질문, 답)."""
     out = []
-    if code:
-        out.append(("쓸 수 있는 할인코드가 있나요?", f"네. 할인코드 {code['c']}를 알리 결제 화면의 '프로모션 코드' 칸에 넣으면 {won(code['off'])} 더 빠져 "
-                    f"{won(code['p'])}이 됩니다. {limits(code['end'])}"))
+    if code and code.get("all"):
+        out.append(("쓸 수 있는 할인코드가 있나요?", f"네. 아무 상품에나 쓰는 코드({code['c']})를 알리 결제 화면의 '프로모션 코드' 칸에 넣으면 {about(code['off'])} 빠집니다. "
+                    f"{ko(code['ok'])}에 되는 코드임을 확인했고 {ko(code['end'])}까지입니다. 행사에서 빠진 상품이면 안 될 수 있습니다."))
+    elif code:
+        out.append(("쓸 수 있는 할인코드가 있나요?", f"네. 할인코드({code['c']})를 알리 결제 화면의 '프로모션 코드' 칸에 넣으면 {won(code['off'])} 더 빠져 "
+                    f"{won(code['p'])}이 됩니다. {limits(code)}"))
     if sale and st and not st["on"] and sale["s"] == "same":
         a = (f"{ko(st['end'])}에 끝난 지난 세일 때도 지금과 같은 {won(sale['p'])}이었습니다." if "거의" not in sale["h"]
              else f"{ko(st['end'])}에 끝난 지난 세일 때는 {won(sale['p'])}으로 지금과 거의 같았습니다.")

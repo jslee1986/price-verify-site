@@ -468,7 +468,7 @@ function shareText({ c, o, d }) {
   const at = Date.parse(o.checked_at);
   if (!at) return [name, `${name} 가격 기록`];
   const day = md(new Date(at + 9 * 3600e3).toISOString().slice(0, 10));
-  return [name, `${name} ${won(o.base_price)}${c.tax && c.tax.s === 'tax' ? ' + 관부가세' : ''}${c.code ? `, 할인코드 넣으면 ${won(c.code.p)}` : ''}${d ? `, ${d.basis.split(' · ')[0]} -${d.pct}%` : ''} (${day} 확인)`];
+  return [name, `${name} ${won(o.base_price)}${c.tax && c.tax.s === 'tax' ? ' + 관부가세' : ''}${ownCode(c) ? `, 할인코드 넣으면 ${won(c.code.p)}` : ''}${d ? `, ${d.basis.split(' · ')[0]} -${d.pct}%` : ''} (${day} 확인)`];
 }
 function shareButton(e) {
   const id = String(e.c.id), [name, text] = shareText(e);
@@ -492,8 +492,10 @@ function codeBox(c) {
   const k = c.code;
   if (!k) return '';
   return `<div class="cpn"><div class="top2"><span>할인코드 <b>${esc(k.c)}</b></span><button class="cpy" type="button" data-copy="${esc(k.c)}" data-id="${esc(c.id)}" data-slot="detail" aria-label="할인코드 ${esc(k.c)} 복사하기"><span>복사</span></button></div>
-    <p class="after">코드 넣으면 <b>${won(k.p)}</b>${c.tax && c.tax.s === 'tax' ? ' (관부가세 전)' : ''}</p><p class="how">${esc(k.t)}</p></div>`;
+    <p class="after">코드 넣으면 ${k.all ? '약 ' : ''}<b>${won(k.p)}</b>${c.tax && c.tax.s === 'tax' ? ' (관부가세 전)' : ''}</p><p class="how">${esc(k.t)} <a href="c/code.html">다른 할인코드 보기</a></p></div>`;
 }
+// 그 상품에 붙은 코드. 아무 상품에나 쓰는 코드(all)는 이 상품으로 확인한 것이 아니라서 상품 박스에만 보여 준다 (build_site.py의 own_code와 같은 규칙)
+const ownCode = c => c.code && !c.code.all;
 function saleBox(c) {
   return c.sale ? `<div class="cmp ${esc(c.sale.s)}"><b>${esc(c.sale.h)}</b>${esc(c.sale.t)}</div>` : '';
 }
@@ -523,7 +525,7 @@ function cardHtml(e, showCat) {
       ${d ? `<div class="nums"><span class="pct">-${d.pct}%</span><span class="now">${won(o.base_price)}</span></div>
       <p class="was" title="${esc(d.basis)}"><s>${won(d.ref)}</s>${esc(d.basis)}</p>`
         : `<div class="nums"><span class="now">${won(o.base_price)}</span></div>`}
-      ${c.code ? `<p class="claim cp">코드 넣으면 ${won(c.code.p)}</p>` : ''}
+      ${ownCode(c) ? `<p class="claim cp">코드 넣으면 ${won(c.code.p)}</p>` : ''}
       ${taxLine(c)}
       ${claimLine(c, o.base_price)}
       ${days >= 2 ? `<button class="trend" data-detail="${esc(c.id)}" aria-label="가격 기록 그래프 크게 보기">${mini(c)}</button>` : ''}
@@ -616,8 +618,8 @@ function showTab(key, kind = '') {
   const rest = files + others.length;
   $('kinds').innerHTML = kinds.length ? [['전체', cat.n]].concat(kinds).map(([name, n], i) =>
     `<button class="kind" type="button" data-kind="${i ? esc(name) : ''}" data-of="${esc(key)}" aria-pressed="${i === at + 1}">${esc(name)}<span>${n0(n)}</span></button>`).join('') : '';
-  cap.textContent = cat && cat.code ? `지금 쓸 수 있는 할인코드가 있는 상품 ${n0(cat.n)}개입니다. 상품을 누르면 코드와 넣는 방법이 나옵니다.`
-    : `${at < 0 ? key : kind} ${n0(drops.length + rest)}개의 가격을 기록하고 있습니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다.` : '오늘 내린 상품은 없습니다.'}`;
+  if (cat && cat.code) cap.innerHTML = `할인코드가 있는 상품 ${n0(cat.n)}개입니다. 상품을 누르면 코드가 나옵니다. <a href="c/code.html">코드만 모아 보기</a>`;
+  else cap.textContent = `${at < 0 ? key : kind} ${n0(drops.length + rest)}개의 가격을 기록하고 있습니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다.` : '오늘 내린 상품은 없습니다.'}`;
   box.innerHTML = drops.map(e => cardHtml(e, false)).join('')
     + (rest && drops.length ? `<h2 class="rest">오늘 안 내린 상품<span>${n0(rest)}개</span></h2>` : '');
   if (rest) {
