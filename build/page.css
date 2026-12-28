@@ -107,6 +107,7 @@ footer{color:var(--mute);font-size:12.5px;padding:20px 16px 40px}
 .ans{background:var(--card);border-radius:14px;padding:14px 16px;margin:0 0 12px;word-break:keep-all}
 .ans p{margin:0 0 8px;line-height:1.7}
 .ans p:last-child{margin-bottom:0}
+.ans .small a{white-space:nowrap}
 .cg h3{font-size:16px;letter-spacing:-.02em;margin:20px 0 8px}
 .cgb{display:grid;grid-template-columns:300px minmax(0,1fr);gap:8px 12px;align-items:start;margin-bottom:14px}
 .cpn .cond{margin:5px 0 2px;font-size:15px;line-height:1.5;word-break:keep-all}
