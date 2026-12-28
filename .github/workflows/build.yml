@@ -32,8 +32,12 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      # 알리 할인코드를 결제 화면에 넣어 본 기록. 세일 때 자주 바뀌어 합치기 없이 고칠 수 있게 codes 브랜치에 따로 둔다 (build/codes.py)
+      - name: 할인코드 확인 기록 받기
+        run: git fetch --depth 1 origin codes && git show FETCH_HEAD:codes.json > "$RUNNER_TEMP/codes.json" || echo "기록을 받지 못함"
       - name: 상품·카테고리 페이지 만들기
         env:
+          CODES_JSON: ${{ runner.temp }}/codes.json
           # index.html에 이미 공개된 읽기 전용 키 (비밀 아님)
           SUPABASE_URL: https://xccmyduakzegsgmtpxxv.supabase.co
           SUPABASE_KEY: sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1

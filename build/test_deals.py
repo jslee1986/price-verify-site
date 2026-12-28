@@ -38,6 +38,40 @@ class Code(unittest.TestCase):
         self.assertIsNone(deals.code_of(dict(p, off=9000, need=100), 10000, "2026-12-27"))   # 값의 90%가 빠지는 코드는 믿지 않는다
         self.assertIsNone(deals.code_of(None, 123568, "2026-12-27"))
 
+    def test_checked_codes(self):
+        """결제 화면에 넣어 본 기록: 안 되는 코드는 없는 것으로 보고, 되는 코드는 확인한 날을 적는다."""
+        p, book = deals.promo_of(NOTE), {"ok": {"AF12EDF": "2026-12-28"}, "dead": {}, "site": []}
+        k = deals.code_of(p, 123568, "2026-12-28", book)
+        self.assertEqual(k["ok"], "2026-12-28")
+        self.assertIn("12월 28일에 되는 코드임을 확인했고 12월 31일까지입니다", k["t"])
+        self.assertNotIn("ok", deals.code_of(p, 123568, "2026-12-28", {"ok": {}, "dead": {}, "site": []}))
+        self.assertIn("아직 결제 화면에서 확인하지 못한 코드", deals.code_of(p, 123568, "2026-12-28")["t"])
+        self.assertIsNone(deals.code_of(p, 123568, "2026-12-28", {"ok": {}, "dead": {"AF12EDF": "2026-12-28"}, "site": []}))
+
+    def test_first_order_discount_can_fall_short(self):
+        """63,600원짜리가 첫 구매 할인으로 60,889원이 되어 61,720원 조건에 걸린 일 (2026-12-28 워코스 HD50 결제 화면)"""
+        p = {"code": "8LDMWHOXY7BZ", "need": 61720, "off": 7202, "end": "2026-12-31"}
+        k = deals.code_of(p, 63600, "2026-12-28")
+        self.assertEqual(k["tight"], 1)
+        self.assertIn("61,720원 이상 살 때 쓸 수 있어서, 첫 구매 할인이 붙은 계정은 금액이 모자랄 수 있습니다", k["t"])
+        self.assertNotIn("tight", deals.code_of(p, 64720, "2026-12-28"))
+        self.assertNotIn("tight", deals.code_of(dict(p, need=1230, off=1235), 3000, "2026-12-28"))   # 조건이 사실상 없는 코드
+
+    def test_code_for_any_product(self):
+        site = [{"c": "ANY07", "need": 93600, "off": 9600, "end": "2027-01-03", "ok": "2026-12-28", "usd": [68, 7]},
+                {"c": "ANY13", "need": 169300, "off": 17900, "end": "2027-01-03", "ok": "2026-12-28", "usd": [123, 13]}]
+        book = {"ok": {}, "dead": {}, "site": site}
+        self.assertEqual([deals.site_code_of(book, p) and deals.site_code_of(book, p)["c"] for p in (90000, 95000, 96600, 172299, 172300, 900000)],
+                         [None, None, "ANY07", "ANY07", "ANY13", "ANY13"])                       # 조건 금액보다 첫 구매 할인만큼은 넉넉해야 한다
+        k = deals.site_code_of(book, 200000)
+        self.assertEqual((k["p"], k["all"]), (182100, 1))
+        self.assertIn("행사에서 빠진 상품이거나", k["t"])
+        self.assertIsNone(deals.site_code_of(None, 200000))
+        own = deals.code_of(deals.promo_of(NOTE), 200000, "2026-12-28", book)                        # 상품 코드가 있으면 그것을 쓰고, 더 큰 코드는 말로 알린다
+        self.assertEqual(own["c"], "AF12EDF")
+        self.assertIn("아무 상품에나 쓰는 코드(ANY13)는 약 17,900원 할인이라 더 나을 수 있습니다", own["t"])
+        self.assertNotIn("ANY", deals.code_of(deals.promo_of(NOTE), 60000, "2026-12-28", book)["t"])
+
     def test_broken_note_is_ignored(self):
         for bad in ({}, dict(NOTE, pc="<b>"), dict(NOTE, pn="많이"), dict(NOTE, po=0), dict(NOTE, pe="곧"), dict(NOTE, pc=None)):
             self.assertIsNone(deals.promo_of(bad))
@@ -154,9 +188,8 @@ class Pages(unittest.TestCase):
         self.assertEqual(info["cats"][0], {"name": "할인코드", "slug": "code", "n": 1, "rest": 1, "code": 1})
         row = json.loads(self.page("ali/data/c/code-1.json"))[0]
         self.assertEqual((row["id"], row["code"]["c"], row["code"]["p"]), ("ali-900", "AF12EDF", 119442))
-        listing = self.page("ali/c/code.html")
-        self.assertIn("코드 넣으면 <b>119,442원</b>", listing)
-        self.assertRegex(listing, r"<title>알리 할인코드 되는 상품 1개 \(\d{4}년 \d+월\)")
+        listing = self.page("ali/c/code.html")                                    # 모음 페이지의 내용은 test_codes.py에서 본다
+        self.assertIn("<b>119,442원</b>", listing)
         self.assertIn("https://example.com/ali/c/code.html", self.page("sitemap.xml"))
         self.assertNotIn("할인코드", self.page("index.html").split("<body>")[1].split("<script")[0])      # 쿠팡 첫 화면에는 없다
 
@@ -165,9 +198,10 @@ class Pages(unittest.TestCase):
         ali_st, st = self.build(cards)
         self.assertEqual(ali_st["codes"], 0)
         self.assertNotIn('data-tab="할인코드"', self.page("ali/index.html"))
-        self.assertIn("지금은 쓸 수 있는 코드가 없습니다", self.page("ali/c/code.html"))      # 주소는 남기되(검색에 올라 있을 수 있다) 사이트맵에서는 뺀다
-        self.assertNotIn("0개", re.search(r"<title>.*?</title>", self.page("ali/c/code.html"))[0])
-        self.assertNotIn("ali/c/code.html", self.page("sitemap.xml"))
+        page = self.page("ali/c/code.html")                                        # 코드가 없는 날에도 넣는 방법·안 되는 코드가 있어 페이지는 그대로 둔다
+        self.assertIn("지금은 되는 것을 확인한 할인코드가 없습니다", page)
+        self.assertNotIn("되는 것만", page.split("<title>")[1].split("</h1>")[0])
+        self.assertIn("https://example.com/ali/c/code.html", self.page("sitemap.xml"))
         self.assertFalse(self.exists("ali/data/c/code-1.json"))
         self.assertEqual(st["links"]["broken"], 0)
 
@@ -175,7 +209,7 @@ class Pages(unittest.TestCase):
         self.build(self.cards())
         text = html.unescape(re.search(r'data-text="([^"]*)"', self.page("ali/p/ali-900.html"))[1])
         self.assertRegex(text, r"^에디파이어 M60 123,568원, 할인코드 넣으면 119,442원 \(\d\d/\d\d 확인\)$")
-        self.assertIn("${c.code ? `, 할인코드 넣으면 ${won(c.code.p)}` : ''}", (b.ROOT / "index.html").read_text(encoding="utf-8"))
+        self.assertIn("${ownCode(c) ? `, 할인코드 넣으면 ${won(c.code.p)}` : ''}", (b.ROOT / "index.html").read_text(encoding="utf-8"))
 
     def test_after_sale_comparison(self):
         ali_st, _ = self.build(self.after_sale(self.cards()))

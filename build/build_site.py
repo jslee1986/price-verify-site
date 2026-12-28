@@ -16,6 +16,7 @@ Supabase의 공개(읽기 전용) 키로 상품·판매처·일별 가격을 읽
   OUT_DIR                    : 결과 폴더 (기본 _site)
   INPUT_JSON                 : (테스트용) Supabase 대신 읽을 product_cards JSON 파일
   ARCHIVE_URL                : 지난 빌드의 archive.json 주소 (기본 SITE_URL/data/archive.json)
+  CODES_JSON                 : 할인코드를 결제 화면에 넣어 본 기록 파일 (codes 브랜치의 codes.json, build/codes.py)
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import codes  # noqa: E402
 import customs  # noqa: E402
 import deals  # noqa: E402
 import names  # noqa: E402
@@ -80,6 +82,8 @@ ALI = Mall("ali", "알리익스프레스", "알리", "ali/", "하루 2번",
            sitemap_products=160, min_cards=30)
 CUR = COUPANG          # 지금 만드는 구역 (build()가 바꿈)
 RATE = dict(customs.DEFAULT)   # 관세청 과세환율 (build()가 바꿈). 알리 상품의 관부가세 예상에 쓴다
+BOOK = dict(codes.EMPTY)       # 할인코드를 결제 화면에 넣어 본 기록 (build()가 바꿈)
+ALI_HOME = "https://s.click.aliexpress.com/e/_c3H5wol2"   # 알리 첫 화면의 본인 제휴링크 (2026-12-28 공식 API로 받음). 전체 할인코드 옆 버튼에 쓴다
 # 매일 아침 '오늘 내린 목록'을 알리는 카톡 오픈채팅방 (운영자가 방장, 관리자만 말하는 방). 비워 두면 카톡 버튼이 모두 사라진다
 KAKAO_ROOM = "https://open.kakao.com/o/gOkRp52i"
 INDEXNOW_KEY = "98b58e7b6d7a30e15cd530845274333c"   # 공개 키(비밀 아님): 루트의 <키>.txt 로 소유 확인 (build/indexnow.py)
@@ -388,13 +392,20 @@ def tax_html(t: dict | None) -> str:
 
 # ---------------------------------------------------------------- 판정 (index.html과 같은 규칙)
 def code_html(c: dict, tax: dict | None) -> str:
-    """지금 쓸 수 있는 알리 할인코드 (deals.code_of). 복사 버튼은 build/share.js"""
+    """지금 쓸 수 있는 알리 할인코드 (deals.code_of, 없으면 아무 상품에나 쓰는 deals.site_code_of). 복사 버튼은 build/share.js"""
     k = c.get("code")
     if not k:
         return ""
     return (f'<div class="cpn"><div class="top2"><span>할인코드 <b>{e(k["c"])}</b></span>'
             f'<button class="cpy" type="button" data-copy="{e(k["c"])}" data-id="{e(c["id"])}" data-slot="product" aria-label="할인코드 {e(k["c"])} 복사하기"><span>복사</span></button></div>'
-            f'<p class="after">코드 넣으면 <b>{won(k["p"])}</b>{" (관부가세 전)" if tax and tax["s"] == "tax" else ""}</p><p class="how">{e(k["t"])}</p></div>')
+            f'<p class="after">코드 넣으면 {"약 " if k.get("all") else ""}<b>{won(k["p"])}</b>{" (관부가세 전)" if tax and tax["s"] == "tax" else ""}</p>'
+            f'<p class="how">{e(k["t"])} <a href="../c/{CODE_SLUG}.html">다른 할인코드 보기</a></p></div>')
+
+
+def own_code(c: dict) -> dict | None:
+    """그 상품에 붙은 코드. 아무 상품에나 쓰는 코드는 이 상품으로 확인한 것이 아니라서 카드·공유 문구·검색 설명에는 쓰지 않는다."""
+    k = c.get("code")
+    return k if k and not k.get("all") else None
 
 
 def sale_html(c: dict) -> str:
@@ -572,8 +583,9 @@ def og_card(site: str) -> str:
 
 
 def foot(prefix: str, updated: str) -> str:
+    code = f'<a href="{prefix}{ALI.base}c/{CODE_SLUG}.html">알리 할인코드</a> · ' if CUR is ALI else ""
     return f"""</main>
-<footer class="wrap">가격은 {e(updated)} 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. <a href="{prefix}about.html">사이트 소개</a> · <a href="{prefix}privacy.html">개인정보 처리방침</a></footer>
+<footer class="wrap">가격은 {e(updated)} 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. {code}<a href="{prefix}about.html">사이트 소개</a> · <a href="{prefix}privacy.html">개인정보 처리방침</a></footer>
 </body>
 </html>
 """
@@ -603,7 +615,7 @@ def share_text(c: dict, o: dict, d: dict | None, tax: dict | None, old: bool) ->
         return name, f"{name} 가격 기록"
     drop = f", {d['basis']} -{d['pct']}%" if d else ""
     plus = " + 관부가세" if tax and tax["s"] == "tax" else ""
-    code = f", 할인코드 넣으면 {won(c['code']['p'])}" if c.get("code") else ""
+    code = f", 할인코드 넣으면 {won(own_code(c)['p'])}" if own_code(c) else ""
     return name, f"{name} {won(o.get('base_price'))}{plus}{code}{drop} ({t.astimezone(KST).strftime('%m/%d')} 확인)"
 
 
@@ -618,7 +630,7 @@ def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
     pct = f'<span class="pct">-{d["pct"]}%</span>' if d else ""
     tx = customs.card_text(tax_of(c, o))
     tx = f'<span class="tx">{e(tx)}</span>' if tx else ""
-    if c.get("code"):
+    if own_code(c):
         tx = f'<span class="cp">코드 넣으면 <b>{won(c["code"]["p"])}</b></span>' + tx
     return (f'<a class="mini" href="{prefix}p/{page_id(c["id"])}.html">{img}<span class="t">{e(c["title"])}</span>'
             f'<span class="nums">{pct}<span class="now">{won(o.get("base_price"))}</span></span>{tx}</a>')
@@ -710,7 +722,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     title = (f"{nm} 알리 가격 변동 기록 | PRICE VERIFY" if nm else f"{c['head']} 알리 가격 기록 | PRICE VERIFY" if c.get("head")
              else f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY")
     h1 = f"{nm} 알리 가격 변동 기록" if nm else f"{c['title']} 가격 기록"
-    code = c.get("code")
+    code = own_code(c)
     rise = "" if stale else rise_note(c, o)
     if nm:
         full = f'<p class="small full">알리 상품명: {e(c["raw_title"])}</p>'
@@ -827,19 +839,22 @@ CODE_TAB, CODE_SLUG = "할인코드", "code"      # 알리 첫 화면의 '할인
 CODE_PICKS = 4                               # 첫 화면 오른쪽 할인코드 박스에 올릴 상품 수
 
 
-def code_page(items: list, site: str, updated: str, today: str) -> str:
-    """지금 쓸 수 있는 할인코드가 있는 알리 상품 모음. 첫 화면 '할인코드' 탭의 검색엔진·새 탭용 주소."""
-    y, m, count = int(today[:4]), int(today[5:7]), f" {len(items)}개" if items else ""
-    names3 = ", ".join(c.get("nm") or c["title"][:20] for c, _o, _d in items[:3])
-    desc = (f"{y}년 {m}월 지금 쓸 수 있는 알리익스프레스 상품별 할인코드 모음. " + (f"{names3} 등 {len(items)}개 상품에 코드를 넣으면 얼마가 되는지 보여 드립니다." if items
-            else "하루 2번 확인해서 새 코드가 나오면 올립니다."))
-    body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › {CODE_TAB}</nav>
-<h1>{m}월 알리 할인코드 되는 상품{count}</h1>
-<p class="lead">알리익스프레스가 제휴 파트너에게 상품마다 주는 할인코드를 하루 2번 확인합니다. 상품을 누르면 코드와 넣는 방법, 날짜별 가격 기록을 볼 수 있습니다. 코드는 기한과 수량이 정해져 있어 일찍 끝날 수 있습니다.</p>
-{sections([("하나만 사도 쓸 수 있는 상품", items)], "../", kakao_box("category")) if items else '<p class="lead">지금은 쓸 수 있는 코드가 없습니다.</p>'}
-"""
-    return head(f"알리 할인코드 되는 상품{count} ({y}년 {m}월) | PRICE VERIFY", desc, f"{site}/{CUR.base}c/{CODE_SLUG}.html",
-                "../" + ("../" if CUR.base else ""), og_card(site), home="../", noindex=NOINDEX) + body + foot("../" + ("../" if CUR.base else ""), updated)
+def dubious(c: dict) -> bool:
+    """'100% 정품'이라고 내세우는 모르는 상표의 상품(1만 2천 원짜리 유명 상표 공구 배터리 등)은 할인코드 모음에서 권하지 않는다."""
+    return not c.get("brand") and "정품" in (c.get("raw_title") or c.get("title") or "")
+
+
+def code_page(items: list, site: str, updated: str, today: str, state: dict | None = None) -> str:
+    """알리 할인코드 모음: 결제 화면에 넣어 보고 되는 코드, 안 되는 코드, 넣는 방법. 내용은 build/codes.py가 만든다."""
+    rows = [{"id": c["id"], "name": c.get("nm") or c["title"], "brand": c.get("brand_name") if c.get("brand") else None,
+             "img": safe_url(c["image_url"]) if c.get("image_url") else "", "page": f"../p/{page_id(c['id'])}.html", "buy": safe_url(o.get("aff_url")),
+             "now": o["base_price"], "need": c["promo"]["need"], "code": c["code"], "tx": customs.card_text(tax_of(c, o))} for c, o, _d in items]
+    title, desc = codes.head_text(rows, BOOK, today)
+    url, root = f"{site}/{CUR.base}c/{CODE_SLUG}.html", "../" + ("../" if CUR.base else "")
+    extra = og_card(site) + f'<script defer src="{root}assets/share.js"></script>\n' + codes.json_ld(title, url, BOOK, site)
+    return (head(title, desc, url, root, extra, home="../", noindex=NOINDEX)
+            + f'<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › {CODE_TAB}</nav>\n'
+            + codes.body(rows, BOOK, state, today, ALI_HOME, kakao_box("code")) + foot(root, updated))
 
 
 def claim_html(c: dict, cur) -> str:
@@ -878,7 +893,8 @@ ABOUT = """<h1>PRICE VERIFY 소개</h1>
 </ul>
 <h2 id="code">알리 할인코드와 세일 비교는 어떻게 하나요</h2>
 <ul>
-<li>할인코드는 알리익스프레스가 제휴 파트너에게 상품마다 주는 코드입니다. 가격을 확인할 때 같이 받아서, 그 상품 하나만 사도 쓸 수 있는 코드만 보여 줍니다.</li>
+<li>할인코드는 판매자가 자기 상품에 붙인 코드로, 알리익스프레스가 제휴 파트너에게 알려 줍니다. 가격을 확인할 때 같이 받아서, 그 상품 하나만 사도 쓸 수 있는 코드만 보여 줍니다.</li>
+<li>받은 코드는 알리 결제 화면에 직접 넣어 봅니다. 할인이 되면 확인한 날짜를 적고, 거절된 코드는 사이트에서 뺍니다. 코드마다 상품 하나로 확인하고, 주문은 하지 않습니다. 결과는 <a href="ali/c/code.html">알리 할인코드 모음</a>에 있습니다.</li>
 <li>코드는 기한과 수량이 정해져 있고 계정마다 쓸 수 있는 횟수가 다를 수 있습니다. 결제 화면에서 실제로 깎였는지 확인해 주세요.</li>
 <li>세일이 시작하거나 끝난 날은 하루 사이에 많은 상품의 값이 한꺼번에 움직인 날로 찾습니다. '지난 세일 때 값'은 그 기간에 이 사이트가 기록한 가장 낮은 값이고, 같은 옵션끼리만 비교합니다.</li>
 <li>다음 세일 날짜는 알리가 매달 1일에 여는 초이스데이를 기준으로 한 예상입니다. 그때 얼마가 될지는 알 수 없습니다.</li>
@@ -988,11 +1004,12 @@ def sitemap_products(entries: list, site: str, today: str, n: int = SITEMAP_PROD
 
 
 def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archive: dict | None = None,
-          rate: dict | None = None) -> dict:
-    """사이트 전체: 쿠팡 구역(뿌리)과 알리 구역(/ali/)."""
-    global CUR, NOINDEX, RATE
+          rate: dict | None = None, book: dict | None = None) -> dict:
+    """사이트 전체: 쿠팡 구역(뿌리)과 알리 구역(/ali/). book = codes.json 내용 그대로"""
+    global CUR, NOINDEX, RATE, BOOK
     RATE = rate or dict(customs.DEFAULT)
     now = datetime.now(KST)
+    BOOK = codes.read(book, now.strftime("%Y-%m-%d"))
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -1020,6 +1037,8 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
             stats["ali"] = {"fresh": 0}
             continue
         st, u, ids = build_section(cards_raw, arch, site, out, now, nav=ali_public)
+        if mall is ALI and book:                       # 다음에 기록을 못 받으면 사이트에 있는 이 파일을 쓴다
+            (out / "ali" / "data" / "codes.json").write_text(json.dumps(book, ensure_ascii=False), encoding="utf-8")
         stats[mall.key] = st
         if not NOINDEX:
             urls += u
@@ -1069,6 +1088,8 @@ def hub_summary(entries: list, by_cat: dict, state: dict | None = None) -> str:
             text = (f"알리 상품 <b>{len(live):,}개</b>를 매일 기록 중입니다. 그중 <b>{round(big * 100 / len(live))}%</b>가 알리 화면에 30% 넘는 할인으로 "
                     f"표시되지만, 이 사이트 기록보다 실제로 내린 상품은 오늘 <b>{drops:,}개</b>입니다.")
     line = deals.hub_line(state, [c["sale"]["s"] for c, _o in live if c.get("sale")])
+    if CUR is ALI and BOOK["site"]:
+        line += f' 아무 상품에나 쓰는 <a href="c/{CODE_SLUG}.html">할인코드 {len(BOOK["site"])}개</a>가 지금 됩니다.'
     return f'<p class="summary">{text}{f"<span>{line}</span>" if line else ""}</p>'
 
 
@@ -1080,11 +1101,12 @@ def hub_tabs(cats: list) -> str:
 
 
 def code_picks(coded: list) -> list:
-    """첫 화면 오른쪽 할인코드 박스에 올릴 상품. 아는 브랜드에서 하나씩만 골라 한 브랜드로 차지 않게 하고, 관부가세가 붙는 상품은 뺀다."""
+    """첫 화면 오른쪽 할인코드 박스에 올릴 상품. 아는 브랜드에서 하나씩만 골라 한 브랜드로 차지 않게 하고, 관부가세가 붙거나
+    첫 구매 계정에서 금액이 모자랄 수 있는 상품은 뺀다."""
     out, seen = [], set()
-    for c, o, _d in coded:
+    for c, o, _d in [x for x in coded if x[0]["code"].get("ok")] or coded:       # 결제 화면에서 확인한 코드만 (확인 기록이 없으면 전부)
         t = tax_of(c, o)
-        if c.get("brand") and c["brand"] not in seen and c.get("image_url") and not (t and t["s"] in ("tax", "edge")):
+        if c.get("brand") and c["brand"] not in seen and c.get("image_url") and not c["code"].get("tight") and not (t and t["s"] in ("tax", "edge")):
             seen.add(c["brand"])
             out.append((c, o))
     return out[:CODE_PICKS]
@@ -1219,7 +1241,7 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
             aged_drops += d is not None
             d, cv = None, dict(cv, aged=True)
         if CUR is ALI and not stale and not cv.get("aged"):
-            for key, val in (("code", deals.code_of(cv.get("promo"), o.get("base_price"), today)),
+            for key, val in (("code", deals.code_of(cv.get("promo"), o.get("base_price"), today, BOOK) or deals.site_code_of(BOOK, o.get("base_price"))),
                              ("sale", deals.sale_of(cv.get("spark"), o.get("base_price"), state))):
                 if val:
                     cv[key] = val
@@ -1281,12 +1303,12 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
                 ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     cats, kind_of = [], {}
-    coded = sorted(((c, o, d) for _pid, c, o, d, _stale in entries if c.get("code")),
+    coded = sorted(((c, o, d) for _pid, c, o, d, _stale in entries if own_code(c) and not dubious(c)),
                    key=lambda x: (-names.searches(x[0].get("nm")), -x[0]["code"]["off"] / x[1]["base_price"], str(x[0]["id"])))
     if CUR is ALI:       # 많이 찾는 모델 먼저, 그다음 많이 깎이는 순
-        (base / "c" / f"{CODE_SLUG}.html").write_text(code_page(coded, site, updated, today), encoding="utf-8")
+        (base / "c" / f"{CODE_SLUG}.html").write_text(code_page(coded, site, updated, today, state), encoding="utf-8")
+        urls.append((f"{surl}c/{CODE_SLUG}.html", today))
         if coded:
-            urls.append((f"{surl}c/{CODE_SLUG}.html", today))
             write_list(CODE_SLUG, coded)
             cats.append({"name": CODE_TAB, "slug": CODE_SLUG, "n": len(coded), "rest": len(coded), "code": 1})
     for cat, n in cat_list:
@@ -1323,6 +1345,8 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         st["usd"] = RATE["usd"]
         st["unsure"] = {k: sorted(p for p, w in dropped.items() if w == k) for k in ("far", "ship")}
         st["codes"] = len(coded)
+        st["code_book"] = {"at": BOOK["at"], "site": len(BOOK["site"]), "checked": len({c["code"]["c"] for c, _o, _d in coded if c["code"].get("ok")}),
+                           "unchecked": sorted({c["code"]["c"] for c, _o, _d in coded if not c["code"].get("ok")}), "tried": len(BOOK["tried"]), "dead": len(BOOK["dead"])}
         sales = [c["sale"]["s"] for _pid, c, _o, _d, _stale in entries if c.get("sale")]
         st["sale"] = {**(state or {}), "n": {k: sales.count(k) for k in dict.fromkeys(sales)}}
     return st, urls, {f"{CUR.base}p/{page_id(pid)}.html" for pid, _c, _o, _d, stale in entries if not stale}
@@ -1385,11 +1409,16 @@ def main() -> int:
     if os.environ.get("INPUT_JSON"):
         cards = json.loads(Path(os.environ["INPUT_JSON"]).read_text(encoding="utf-8"))
         archive, ali_archive, rate = {}, {}, dict(customs.DEFAULT)
+        book = codes.load(os.environ.get("CODES_JSON"))
     else:
         cards = fetch_cards(os.environ["SUPABASE_URL"].rstrip("/"), os.environ["SUPABASE_KEY"])
         archive = fetch_archive(os.environ.get("ARCHIVE_URL") or f"{site}/data/archive.json")
         ali_archive = fetch_archive(f"{site}/ali/data/archive.json")
         rate = customs.load_rate(fetch_archive(f"{site}/ali/data/customs.json"))
+        book = codes.load(os.environ.get("CODES_JSON"))
+        if book is None:
+            print("::warning::할인코드 확인 기록(codes 브랜치)을 받지 못해 지금 사이트에 있는 기록을 씁니다.")
+            book = fetch_archive(f"{site}/ali/data/codes.json")
     if sum(1 for c in cards if coupang_offer(c)) < 100 and not os.environ.get("INPUT_JSON"):
         # 데이터가 비정상적으로 적으면 배포하지 않음 (빈 사이트가 올라가는 것 방지)
         print(f"상품이 {len(cards)}개뿐이라 빌드를 멈춥니다.")
@@ -1402,7 +1431,7 @@ def main() -> int:
             return 1
         if ids:
             print(f"::warning::{name} 상품 {len(ids)}개는 본인 제휴링크가 아니라 뺐습니다: {', '.join(ids[:5])}")
-    stats = build(cards, archive, site, out, ali_archive, rate)
+    stats = build(cards, archive, site, out, ali_archive, rate, book)
     bl = stats["buy_links"]
     if bl["bad"]:
         print(f"::error::본인 제휴링크가 아닌 링크가 {bl['bad']}개 있어 배포를 멈춥니다(지금 사이트 유지): {' / '.join(bl['sample'])}")
@@ -1421,7 +1450,8 @@ def main() -> int:
                     f"기록 최장 {stats['ali_days']}일 → {'공개' if stats['ali_public'] else '비공개(검색 제외·첫 화면 연결 안 함)'}\n"
                     f"- 관부가세: {customs.rate_note(RATE)}, 과세 {(a.get('tax') or {}).get('tax', 0)}개 · 경계 {(a.get('tax') or {}).get('edge', 0)}개 · "
                     f"국내 발송 {(a.get('tax') or {}).get('kr', 0)}개\n"
-                    f"- 할인코드 쓸 수 있는 상품 {a.get('codes', 0)}개, 세일 비교: {json.dumps(a.get('sale') or {}, ensure_ascii=False)}\n"
+                    f"- 할인코드 쓸 수 있는 상품 {a.get('codes', 0)}개, 넣어 본 기록: {json.dumps(a.get('code_book') or {}, ensure_ascii=False)}\n"
+                    f"- 세일 비교: {json.dumps(a.get('sale') or {}, ensure_ascii=False)}\n"
                     f"- 가격·한국 배송이 확실하지 않아 뺀 알리 상품 {sum(len(v) for v in (a.get('unsure') or {}).values())}개: "
                     f"{', '.join(f'{k} {len(v)}' for k, v in (a.get('unsure') or {}).items())}\n"
                     f"- 링크 점검: 끊긴 링크 {lk['broken']}개, 첫 화면에서 갈 수 없는 상품 {lk['unreached']}개\n"
