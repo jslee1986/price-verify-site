@@ -23,6 +23,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import math
 import time
 import os
 import posixpath
@@ -1158,11 +1159,88 @@ def extras(c: dict, o: dict) -> dict:
     return out
 
 
+HUB_CATS, HUB_PER, HUB_FULL = 6, 3, 3        # index.html CONFIG의 CATS, PER_CAT, MIN_FULL과 같아야 한다 (test_first.py가 확인)
+HUB_LIST = 100                               # 첫 화면 '모두 보기' 목록에 적는 상품 수 (세일 때는 수백 개라서)
+
+
+def hub_top(by_cat: dict) -> tuple[list, int]:
+    """'전체' 탭에 나오는 상품. index.html의 buildCategories·showTab('')과 같은 규칙이라 화면이 새로 그려져도 상품이 바뀌지 않는다."""
+    cats = []
+    for name, lst in by_cat.items():
+        top = lst[:HUB_PER]
+        cats.append((sum(x[2]["pct"] for x in top) / len(top) * min(1, len(top) / HUB_FULL), name, top))
+    cats.sort(key=lambda x: -x[0])
+    items = [(name, *x) for _score, name, top in cats[:HUB_CATS] for x in top]
+    return sorted(items, key=lambda x: (-x[3]["pct"], -x[3]["amount"])), min(len(cats), HUB_CATS)
+
+
+def hub_cards(items: list) -> str:
+    """검색 로봇과 자바스크립트가 늦는 기기도 상품을 바로 읽도록 카드를 미리 적어 둔다. 데이터가 오면 화면이 같은 카드를 그래프까지 넣어 다시 그린다."""
+    out = []
+    for cat, c, o, d in items:
+        page, t = f'p/{page_id(c["id"])}.html', tax_of(c, o)
+        card_tax = customs.card_text(t) if t else ""
+        lp, cur = c.get("list_price"), o["base_price"]
+        off = math.floor((lp - cur) * 100 / lp + 0.5) if lp and lp > cur else 0
+        img = f'<img src="{e(safe_url(c["image_url"]))}" alt="" loading="lazy" referrerpolicy="no-referrer">' if c.get("image_url") else ""
+        out.append(
+            f'<article class="card" data-detail="{e(c["id"])}"><a class="shot" href="{page}" data-detail="{e(c["id"])}" tabindex="-1" aria-hidden="true">{img}</a>'
+            f'<div class="body"><p class="cat">{e(cat)}</p><h3 class="title"><a href="{page}">{e(c["title"])}</a></h3>'
+            f'<div class="nums"><span class="pct">-{d["pct"]}%</span><span class="now">{won(cur)}</span></div>'
+            f'<p class="was"><s>{won(d["ref"])}</s>{e(d["basis"])}</p>'
+            + (f'<p class="claim cp">코드 넣으면 {won(c["code"]["p"])}</p>' if own_code(c) else "")
+            + (f'<p class="claim tx">{e(card_tax)}</p>' if card_tax else "")
+            + (f'<p class="claim">{CUR.short} 표시 할인 -{off}% (표시 정가 {won(lp)})</p>' if off >= 1 else "")
+            + ('<div class="trend"><svg viewBox="0 0 120 26" aria-hidden="true"></svg></div>' if len(c.get("spark") or []) >= 2 else "")
+            + f'<a class="btn" href="{e(safe_url(o["aff_url"]))}" target="_blank" rel="sponsored noopener noreferrer" '
+              f'data-mall="{e(o["mall"])}" data-pid="{e(c["id"])}" data-slot="card">{CUR.short}에서 보기</a></div></article>')
+    return "".join(out)
+
+
+def hub_first(s: str, by_cat: dict, newest: datetime | None) -> str:
+    """'불러오는 중' 자리에 오늘 내린 상품 카드와 안내 문구를 넣는다. 내린 상품이 없으면 그대로 둔다."""
+    items, n = hub_top(by_cat)
+    if not items:
+        return s
+    cap = f"할인이 센 카테고리 {n}곳에서 {HUB_PER}개씩, 많이 내린 순서입니다. 카테고리를 누르면 안 내린 상품까지 모두 나옵니다."
+    reps = [('<p class="empty">가격 기록을 불러오는 중입니다.</p>', hub_cards(items)),
+            ('<p class="caption" id="caption"></p>', f'<p class="caption" id="caption">{cap}</p>')]
+    if newest:
+        reps.append(('id="updated">불러오는 중<', f'id="updated">마지막 확인 {newest.astimezone(KST):%m/%d %H:%M}<'))
+    for a, b in reps:
+        assert a in s, a
+        s = s.replace(a, b)
+    return s
+
+
+def hub_guide(entries: list, by_cat: dict) -> str:
+    """목록 아래: 오늘 내린 상품 전체를 글로 적은 목록(접어 둠)과 가격 추적 설명."""
+    drops = sorted((x for lst in by_cat.values() for x in lst), key=lambda x: (-x[2]["pct"], -x[2]["amount"]))
+    li = "".join(f'<li><a href="p/{page_id(c["id"])}.html">{e(c["title"])}</a> <b>{won(o["base_price"])}</b> <span>-{d["pct"]}%</span></li>'
+                 for c, o, d in drops[:HUB_LIST])
+    head = f"오늘 내린 {CUR.short} 상품 {f'{HUB_LIST}개' if len(drops) > HUB_LIST else f'{len(drops)}개 모두'} 이름으로 보기"
+    listed = f'<details class="names"><summary>{head}</summary><ul>{li}</ul></details>' if li else ""
+    live = sum(1 for _pid, _c, _o, _d, stale in entries if not stale)
+    about = "../about.html" if CUR.base else "about.html"
+    if CUR is ALI:
+        text = (f"<h2>알리 가격 추적, 이렇게 보면 됩니다</h2>"
+                f"<h3>지금 가격이 싼 편인지 보려면</h3><p>상품을 누르면 날짜별 가격 그래프와 기록한 기간의 최저가, 최고가가 나옵니다. 지금 가격과 나란히 놓고 보면 됩니다.</p>"
+                f"<h3>알리 할인율과 숫자가 다른 이유</h3><p>알리 화면의 할인율은 판매자가 적은 정가가 기준입니다. 여기서는 같은 옵션을 실제로 기록한 가격과만 비교합니다.</p>"
+                f"<h3>무엇을 기록하나요</h3><p>한국으로 배송되는 상품 {live:,}개의 원화 가격을 {CUR.checks} 확인합니다. ")
+    else:
+        text = (f"<h2>쿠팡 가격 추적, 이렇게 보면 됩니다</h2>"
+                f"<h3>지금 가격이 싼 편인지 보려면</h3><p>상품을 누르면 최근 30일 동안의 가격 변동 그래프와 최저가, 최고가, 평균가가 나옵니다. 지금 가격과 나란히 놓고 보면 됩니다.</p>"
+                f"<h3>쿠팡 할인율과 숫자가 다른 이유</h3><p>쿠팡 화면의 할인율은 판매처가 적은 정가가 기준입니다. 여기서는 이 사이트가 실제로 기록한 가격과만 비교합니다.</p>"
+                f"<h3>무엇을 기록하나요</h3><p>쿠팡 인기 상품 {live:,}개의 가격을 {CUR.checks} 확인합니다. ")
+    return f'{listed}<section class="how">{text}<a href="{about}">기록하는 방법 자세히 보기</a></p></section>'
+
+
 def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str, cats: list = (), state: dict | None = None, coded: list = ()) -> str:
     """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭·(알리) 할인코드 박스를 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
-    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state)).replace("<!--KAKAO_BOX-->", kakao_box("list"))
+    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state)).replace("<!--KAKAO_BOX-->", kakao_box("list") + hub_guide(entries, by_cat))
+    s = hub_first(s, by_cat, newest_check(o for _pid, _c, o, _d, stale in entries if not stale))
     picks = code_picks(coded)
     s = s.replace("<!--CODE_BOX-->", code_box(picks, len(coded))).replace('<div class="wrap intro">', f'<div class="wrap intro{" two" if picks else ""}">')
     s = s.replace("<!--CAT_TABS-->", hub_tabs(cats)).replace(
