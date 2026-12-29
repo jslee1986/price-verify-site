@@ -178,6 +178,19 @@
   .v-low,.v-cheap{background:var(--down-soft);color:var(--down)}
   .v-mid{background:#eef0f3;color:var(--sub)}
   .optnote{font-size:12.5px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:7px 10px}
+  /* 목록 아래: 오늘 내린 상품 이름 목록(접어 둠)과 가격 추적 설명 */
+  .names{background:var(--card);border-radius:14px;margin-top:14px;padding:0 16px}
+  .names summary{padding:13px 0;font-size:14px;font-weight:700;cursor:pointer}
+  .names ul{list-style:none;margin:0;padding:0 0 10px;columns:2;column-gap:28px}
+  .names li{break-inside:avoid;font-size:13.5px;line-height:1.45;padding:7px 0;border-top:1px solid var(--line);word-break:keep-all;overflow-wrap:anywhere}
+  .names a{text-decoration:none}
+  .names a:hover{text-decoration:underline}
+  .names b,.names li span{white-space:nowrap}
+  .names li span{color:var(--down);font-weight:700}
+  .how{margin:26px 0 0;max-width:72ch;font-size:14px;line-height:1.6;color:var(--sub);word-break:keep-all}
+  .how h2{margin:0;font-size:17px;letter-spacing:-.02em;color:var(--ink)}
+  .how h3{margin:12px 0 0;font-size:14px;color:var(--ink)}
+  .how p{margin:2px 0 0}
   footer{color:var(--mute);font-size:12.5px;padding:28px 0 40px}
   .policy{background:none;border:0;padding:0;color:var(--mute);text-decoration:underline;cursor:pointer;font-size:12.5px;margin-left:6px}
   .panel p{margin:0;font-size:13.5px;color:var(--sub)}
@@ -189,6 +202,7 @@
     /* 휴대폰: 탭은 한 줄로 밀어서 보기, 오른쪽이 흐려져 더 있다는 걸 보여줌 */
     .tabs .wrap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
     .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 8px}
+    .names ul{columns:1}
     .intro{padding-top:16px;padding-bottom:8px}
     .lead{font-size:13.5px}
     .pct{font-size:20px} .now{font-size:16px}
