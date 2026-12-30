@@ -278,6 +278,27 @@ class Nav(unittest.TestCase):
         self.assertIn('src="../assets/share.js"', self.page("ali/index.html"))
         self.assertTrue((self.out / "assets" / "share.js").is_file())
 
+    def test_saved_product_can_be_read_again(self):
+        """찜: 하트가 있는 상품은 모두 지금 가격을 읽는 파일(data/p)이 있고 값이 같다."""
+        for base in ("", "ali/"):
+            seen = 0
+            for f in (self.out / base / "p").glob("*.html"):
+                m = re.search(r'class="heart" type="button" data-save="(.*?)" data-p="(\d+)"', f.read_text(encoding="utf-8"))
+                now = self.out / base / "data" / "p" / f"{f.stem}.json"
+                self.assertEqual(bool(m), now.is_file(), f.name)
+                if m:
+                    x = json.loads(now.read_text(encoding="utf-8"))
+                    self.assertEqual((str(x["id"]), x["offers"][0]["base_price"]), (m[1], int(m[2])))
+                    seen += 1
+            self.assertGreaterEqual(seen, 30)
+        for p, href in (("index.html", "jjim/"), ("ali/index.html", "../jjim/"), ("jjim/index.html", "../jjim/")):
+            self.assertRegex(self.page(p), f'<a href="{href}"[^>]*>찜<span class="cnt" data-jjim-count hidden>')
+        j = self.page("jjim/index.html")
+        self.assertIn('content="noindex,follow"', j)
+        self.assertIn(b.e(b.COUPANG.disclose), j)
+        self.assertIn(b.e(b.ALI.disclose), j)
+        self.assertNotIn("/jjim/", self.page("sitemap.xml"))
+
     def test_share_text(self):
         c = card("cp-1", "아주  긴 이름 " * 12, "식품", 9000)
         o = c["offers"][0]

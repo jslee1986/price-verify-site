@@ -6,6 +6,7 @@ Supabase의 공개(읽기 전용) 키로 상품·판매처·일별 가격을 읽
   - ali/b/<slug>.html : 알리 브랜드별 페이지
   - data/cards.json : 대문(index.html)이 읽는 '오늘 내린 상품' (방문자마다 Supabase를 부르지 않도록)
   - data/c/<slug>-<n>.json : 대문에서 카테고리를 눌렀을 때 이어서 불러오는 '오늘 안 내린 상품' (LIST_PART개씩)
+  - data/p/<상품번호>.json : 찜 페이지가 담은 상품의 지금 가격을 읽는 파일 (상품 하나씩)
   - data/archive.json : 최근 60일 안에 본 상품 기록 (쿠팡 베스트 목록에서 빠져도 페이지 유지)
   - sitemap.xml, robots.txt
 를 만든다. 파이썬 표준 라이브러리만 쓴다.
@@ -568,10 +569,10 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 <script>{SHORT_SRC_JS}</script>
 <script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{GA_ID}');
-document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]'),k=ev.target.closest('a[data-kakao]');if(k)gtag('event','kakao_join',{{slot:k.dataset.kakao}});if(a)gtag('event','affiliate_click',{{mall:'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
+document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]'),k=ev.target.closest('a[data-kakao]');if(k)gtag('event','kakao_join',{{slot:k.dataset.kakao}});if(a)gtag('event','affiliate_click',{{mall:a.dataset.mall||'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
 </head>
 <body>
-<header><div class="wrap top"><a class="logo" href="{prefix or './'}">PRICE <b>DROP</b></a><a class="home" href="{home}">{CUR.short} 가격 내린 상품</a></div>
+<header><div class="wrap top"><a class="logo" href="{prefix or './'}">PRICE <b>DROP</b></a><nav class="homes"><a class="home" href="{prefix or './'}jjim/">찜</a><a class="home" href="{home}">{CUR.short} 가격 내린 상품</a></nav></div>
 <div class="wrap disclose">{e(CUR.disclose)}</div></header>
 <main class="wrap">
 """
@@ -624,6 +625,15 @@ def share_button(c: dict, name: str, text: str) -> str:
     pid = page_id(c["id"])
     return (f'<button class="share" type="button" data-share="{pid}.html?s" data-id="{e(c["id"])}" data-slot="product" '
             f'data-title="{e(name)}" data-text="{e(text)}" aria-label="이 상품 공유하기">{SHARE_ICON}<span>공유</span></button>')
+
+
+HEART = '''<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.3 4.6 13a4.9 4.9 0 0 1 0-7 4.9 4.9 0 0 1 6.9 0l.5.5.5-.5a4.9 4.9 0 0 1 6.9 0 4.9 4.9 0 0 1 0 7z"/></svg>'''
+
+
+def heart_button(c: dict, o: dict) -> str:
+    """찜 버튼. 저장과 동작은 build/share.js, 모아 보기는 찜 페이지(jjim_page)."""
+    return (f'<button class="heart" type="button" data-save="{e(c["id"])}" data-p="{e(o.get("base_price"))}" data-t="{e(c.get("nm") or c["title"])}" '
+            f'data-i="{e(c.get("image_url") or "")}" aria-pressed="false" aria-label="찜하기">{HEART}</button>')
 
 
 def mini_card(c: dict, o: dict, d: dict | None, prefix: str) -> str:
@@ -770,7 +780,7 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     {claim}
     {f'<div class="verdict {cls}">{e(vtext)}</div>' if vtext else ''}
     <div class="buy"><a class="btn" href="{e(safe_url(o.get('aff_url')))}" target="_blank" rel="sponsored nofollow noopener noreferrer"
-       data-pid="{e(c['id'])}" data-slot="product">{CUR.short}에서 지금 가격 보기</a>{share_button(c, *share_text(c, o, d, tax, stale or bool(c.get('aged'))))}</div>
+       data-pid="{e(c['id'])}" data-slot="product">{CUR.short}에서 지금 가격 보기</a>{share_button(c, *share_text(c, o, d, tax, stale or bool(c.get('aged'))))}{'' if stale else heart_button(c, o)}</div>
     <p class="small">가격 확인 시각: {e(checked)}. {'배송비·쿠폰에 따라 실제 결제 금액이 다를 수 있으니 알리 결제 화면에서 확인해 주세요.' if CUR is ALI else '쿠폰·배송비·옵션에 따라 실제 결제 금액이 다를 수 있습니다.'}</p>
   </div>
 </article>
@@ -920,6 +930,8 @@ PRIVACY = """<h1>개인정보 처리방침</h1>
 <p>PRICE DROP은 회원가입이나 개인정보 입력을 받지 않습니다.</p>
 <h2>방문 통계</h2>
 <p>사이트 개선을 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키를 이용해 방문한 페이지, 유입 경로, 기기 종류 같은 통계를 수집하며 개인을 식별하는 정보는 받지 않습니다. 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가 기능(https://tools.google.com/dlpage/gaoptout)으로 수집을 막을 수 있습니다.</p>
+<h2>찜한 상품</h2>
+<p>찜한 상품의 번호, 이름, 담은 날과 담은 가격은 쓰고 있는 기기의 브라우저에만 저장되며 이 사이트의 서버로 보내지 않습니다. 하트를 다시 누르거나 브라우저의 사이트 데이터를 지우면 없어집니다.</p>
 <h2>제휴 링크</h2>
 <p>'쿠팡에서 보기' 버튼은 쿠팡 파트너스 링크입니다. 링크를 누른 뒤 쿠팡에서 일어나는 일은 쿠팡의 개인정보 처리방침을 따르며, 이 사이트는 구매 정보를 받지 않습니다.</p>
 <h2>카톡방</h2>
@@ -1018,7 +1030,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", OG_CARD, INDEXNOW_KEY + ".txt"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
-    for name in ("page.css", "share.js"):
+    for name in ("page.css", "share.js", "jjim.js"):
         shutil.copy2(ROOT / "build" / name, out / "assets" / name)
     if (ROOT / "ali").exists():
         shutil.copytree(ROOT / "ali", out / "ali")     # 알리 앱 콜백 페이지 (검색 제외)
@@ -1056,6 +1068,8 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     urls.append((f"{site}/about.html", today))
     (out / "privacy.html").write_text(head("개인정보 처리방침 | PRICE DROP", "PRICE DROP 개인정보 처리방침",
                                            f"{site}/privacy.html", "", og_card(site)) + PRIVACY + foot("", updated), encoding="utf-8")
+    (out / "jjim").mkdir()
+    (out / "jjim" / "index.html").write_text(jjim_page(site, updated), encoding="utf-8")
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     sm += [f"<url><loc>{e(u)}</loc><lastmod>{d}</lastmod></url>" for u, d in urls]
     sm.append("</urlset>")
@@ -1067,9 +1081,28 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     return flat
 
 
+def jjim_page(site: str, updated: str) -> str:
+    """찜한 상품 모아 보기 (쿠팡·알리 함께). 내용은 방문자 브라우저에만 있어 화면에서 jjim.js가 그린다. 검색에는 내보내지 않는다."""
+    s = head("찜한 상품 | PRICE DROP", "찜한 상품이 담은 뒤 얼마 내렸는지 보여줍니다.", f"{site}/jjim/", "../",
+             og_card(site) + '<script defer src="../assets/share.js"></script>\n<script defer src="../assets/jjim.js"></script>\n', noindex=True)
+    nav = s[s.index('<nav class="homes">'):s.index("</nav>") + len("</nav>")]
+    s = s.replace(nav, "").replace(e(COUPANG.disclose), f"{e(COUPANG.disclose)} {e(ALI.disclose)}").replace(
+        "</div></header>", f"</div>{section_nav('jjim', '../')}</header>")
+    return s + f"""<h1>찜한 상품</h1>
+<p class="lead" id="jcap">찜한 상품의 지금 가격을 읽는 중입니다.</p>
+<div class="jact" id="jact"></div>
+<div class="jlist" id="jlist"></div>
+<noscript><p>찜한 상품을 보려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
+<p class="small">찜은 지금 쓰는 휴대폰이나 컴퓨터의 이 브라우저에만 저장돼요. 다른 곳에서 보려면 '찜 목록 보내기'로 링크를 보내세요.</p>
+<template id="heart">{HEART}</template>
+{kakao_box('jjim')}
+""" + foot("../", updated)
+
+
 def section_nav(active: str, root: str) -> str:
     links = [("coupang", "쿠팡", root or "./"), ("ali", "알리익스프레스", root + "ali/")]
-    return ('<div class="wrap malls"><nav aria-label="쇼핑몰">' + "".join(
+    links.append(("jjim", '찜<span class="cnt" data-jjim-count hidden></span>', root + "jjim/"))
+    return ('<div class="wrap malls"><nav aria-label="쇼핑몰과 찜">' + "".join(
         f'<a href="{href}"{" aria-current=\"page\"" if key == active else ""}>{label}</a>' for key, label, href in links)
             + "</nav></div>")
 
@@ -1373,6 +1406,13 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
 
     # 첫 화면에서 카테고리(와 그 안의 종류)를 눌렀을 때 이어서 보여 줄 '오늘 안 내린 상품' 목록
     (base / "data" / "c").mkdir(parents=True, exist_ok=True)
+
+    # 찜 페이지가 상품 하나씩 지금 가격을 읽는 파일
+    (base / "data" / "p").mkdir(parents=True, exist_ok=True)
+    for pid, c, o, _d, stale in entries:
+        if not stale:
+            (base / "data" / "p" / f"{page_id(pid)}.json").write_text(json.dumps(
+                list_card(c, o, taxes.get(str(c["id"]))), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     def write_list(name: str, items: list) -> None:
         for n in range(0, len(items), LIST_PART):

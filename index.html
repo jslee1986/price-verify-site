@@ -40,6 +40,9 @@
   .malls nav a{flex:0 1 220px;display:flex;align-items:center;justify-content:center;min-height:54px;font-size:18px;font-weight:700;letter-spacing:-.02em;text-decoration:none;color:var(--mute);border-bottom:4px solid transparent;padding-top:4px}
   .malls nav a:hover{color:var(--ink)}
   .malls nav a[aria-current="page"]{color:var(--down);font-weight:800;border-color:var(--down)}
+  .cnt{margin-left:6px;background:var(--soft);color:var(--sub);font-size:13px;font-weight:700;letter-spacing:0;line-height:1;border-radius:999px;padding:5px 9px;white-space:nowrap}
+  .cnt.down{background:var(--down);color:#fff}
+  .cnt[hidden]{display:none}
   /* 카톡방 버튼: 머리글에서는 알약 하나, 목록 끝에서는 설명을 붙인 칸 */
   .kko{flex:0 0 auto;background:#fee500;color:#191919;font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap;border-radius:10px;padding:9px 13px}
   .kko:hover{background:#f2d900}
@@ -145,6 +148,16 @@
   .btn{display:block;text-align:center;text-decoration:none;background:var(--ink);color:#fff;font-weight:700;font-size:14.5px;padding:9px 14px;border-radius:9px;white-space:nowrap}
   .btn:hover{background:#000}
   .body .btn{grid-column:2;align-self:center;margin-top:6px}
+  .heart{color:#5a6270;background:rgba(255,255,255,.92);border:0;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .heart svg{width:22px;height:22px;display:block}
+  .heart[aria-pressed="true"]{color:#e0314f}
+  .heart[aria-pressed="true"] svg{fill:currentColor}
+  .buy .heart{flex:0 0 50px;border:1.5px solid var(--line);border-radius:10px}
+  #toast{position:fixed;left:50%;bottom:22px;z-index:40;width:max-content;max-width:calc(100vw - 32px);transform:translate(-50%,20px);display:flex;align-items:center;gap:14px;background:#14181f;color:#fff;font-size:15px;line-height:1.45;border-radius:12px;padding:12px 16px;word-break:keep-all;opacity:0;visibility:hidden;transition:opacity .15s,transform .15s,visibility .15s}
+  #toast.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
+  #toast a,#toast button{flex:0 0 auto;background:none;border:0;padding:4px 0;font:inherit;font-weight:700;color:#a9c1ff;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  .card{position:relative}
+  .card .heart{position:absolute;left:78px;top:96px;width:40px;height:40px;border-radius:12px 0 12px 0}
   .empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:48px 12px;background:var(--soft);border-radius:14px}
 
   /* 상세 시트 */
@@ -206,7 +219,7 @@
   @media (max-width:760px){ .grid{grid-template-columns:minmax(0,1fr)} }
   @media (max-width:600px){
     .malls nav{margin:0 -16px}
-    .malls nav a{flex:1 1 50%}
+    .malls nav a{flex:1 1 auto;padding-left:6px;padding-right:6px}
     /* 휴대폰: 탭은 한 줄로 밀어서 보기, 오른쪽이 흐려져 더 있다는 걸 보여줌 */
     .tabs .wrap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
     .names ul{columns:1}
@@ -216,7 +229,8 @@
     .kinds::-webkit-scrollbar{display:none}
     .kko-box .kko{flex:1 1 100%}
   }
-  @media (max-width:350px){ .shot{flex-basis:96px;width:96px;height:96px} .card{gap:12px} .body .trend{display:none} .body .btn{grid-column:1/-1} }
+  @media (max-width:360px){ .malls nav a{font-size:16.5px} .cnt{margin-left:4px;padding:4px 7px;font-size:12px} .panel .share{min-width:50px;padding:0} .panel .share:not(.ok) span{display:none} }
+  @media (max-width:350px){ .shot{flex-basis:96px;width:96px;height:96px} .card .heart{left:56px;top:74px} .card{gap:12px} .body .trend{display:none} .body .btn{grid-column:1/-1} }
   @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 </style>
 </head>
@@ -254,7 +268,7 @@
 <div class="sheet" id="sheet" role="dialog" aria-modal="true"><div class="panel" id="panel" tabindex="-1"></div></div>
 <!--CAT_DATA-->
 
-<script defer src="assets/share.js"></script>
+<script src="assets/share.js"></script>
 <script>
 /* ===== 설정: Supabase 공개용(publishable) 키만 (service_role/secret 키 절대 금지) ===== */
 const CONFIG = {
@@ -468,7 +482,7 @@ function detailHtml(e) {
     ${c.warn ? `<div class="optnote">${esc(c.warn)}</div>` : ''}
     ${v ? `<div class="verdict ${v.cls}">${v.text}</div>` : ''}
     <div class="buy"><a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
-       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 <small>(${ago(o.checked_at)} 확인)</small></a>${shareButton(e)}</div>
+       data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="detail">${esc(CONFIG.MALL_SHORT)}에서 보기 <small>(${ago(o.checked_at)} 확인)</small></a>${shareButton(e)}${heart(c.id, cur, c.nm || c.title, c.image_url)}</div>
     ${claimLine(c, cur)}
     ${c.excluded ? `<div class="optnote">옵션·용량이 지금과 다른 날의 기록 ${c.excluded}일은 같은 물건이 아니어서 비교에서 뺐습니다.</div>` : ''}
     ${chart(c)}
@@ -531,6 +545,9 @@ function claimLine(c, cur) {
 
 let ENTRIES = new Map(), ALL = [];
 
+// 하트(찜) 버튼. 누른 뒤의 동작과 저장은 build/share.js
+const JJIM = window.Jjim || { all: () => ({}) };
+const heart = (id, p, t, i) => `<button class="heart" type="button" data-save="${esc(id)}" data-p="${esc(p)}" data-t="${esc(t)}" data-i="${esc(i || '')}" aria-pressed="${!!JJIM.all()[id]}" aria-label="찜하기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.3 4.6 13a4.9 4.9 0 0 1 0-7 4.9 4.9 0 0 1 6.9 0l.5.5.5-.5a4.9 4.9 0 0 1 6.9 0 4.9 4.9 0 0 1 0 7z"/></svg></button>`;
 function cardHtml(e, showCat) {
   const { c, o, d } = e;
   const low7 = d && isRecordLow(c, o.base_price);          // 안 내린 상품은 가격이 그대로여도 '최저'가 되므로 배지를 붙이지 않음
@@ -553,6 +570,7 @@ function cardHtml(e, showCat) {
       <a class="btn" href="${esc(safeUrl(o.aff_url))}" target="_blank" rel="sponsored noopener noreferrer"
          data-mall="${esc(o.mall)}" data-pid="${esc(c.id)}" data-slot="card">${esc(CONFIG.MALL_SHORT)}에서 보기</a>
     </div>
+    ${heart(c.id, o.base_price, c.nm || c.title, c.image_url)}
   </article>`;
 }
 
@@ -703,6 +721,7 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeBox()
 
 document.addEventListener('click', ev => {
   const on = sel => ev.target.closest(sel);
+  if (on('[data-save]')) return;                           // 찜은 build/share.js가 처리
   const buy = on('a.btn[data-mall]');                      // 제휴 링크는 그대로 새 탭에서 열고 기록만
   if (buy) { track('affiliate_click', { mall: buy.dataset.mall, product_id: buy.dataset.pid, slot: buy.dataset.slot || '' }); return; }
   const kko = on('a[data-kakao]');
@@ -713,6 +732,7 @@ document.addEventListener('click', ev => {
     openBox(`<h3>개인정보 처리방침</h3>
       <p>이 사이트는 회원가입이나 개인정보 입력을 받지 않습니다.</p>
       <p>방문 통계를 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키로 방문 페이지, 유입 경로, 기기 종류 같은 익명 통계를 수집하며, 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가기능으로 수집을 막을 수 있습니다.</p>
+      <p>찜한 상품은 쓰고 있는 기기의 브라우저에만 저장되며, 이 사이트의 서버로 보내지 않습니다.</p>
       <p>'${esc(CONFIG.MALL_SHORT)}에서 보기'를 누르면 ${esc(CONFIG.MALL)} 제휴 링크로 이동하며, 이후 구매 정보는 ${esc(CONFIG.MALL)}의 정책에 따릅니다.</p>
       <p>'카톡으로 매일 받기'를 누르면 카카오톡 오픈채팅방으로 이동하며, 참여할 때 고른 프로필은 방에 있는 사람에게 보입니다.</p>`);
     return;
