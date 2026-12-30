@@ -322,7 +322,7 @@ class Unsure(unittest.TestCase):
         self.assertEqual([(out / f"ali/p/ali-{i}.html").exists() for i in (901, 920, 902, 903, 910, 921, 922)], [False] * 2 + [True] * 5)
         text = "".join(f.read_text(encoding="utf-8") for f in (out / "ali").rglob("*") if f.suffix in (".html", ".json"))
         self.assertFalse(any(x in text for x in ("686,400", "686400", "849,600", "849600")))
-        self.assertIn("<title>8BitDo Ultimate 2 알리 가격 변동 기록 | PRICE VERIFY</title>", (out / "ali/p/ali-902.html").read_text(encoding="utf-8"))
+        self.assertIn("<title>8BitDo Ultimate 2 알리 가격 변동 기록 | PRICE DROP</title>", (out / "ali/p/ali-902.html").read_text(encoding="utf-8"))
         self.assertEqual((st["links"]["broken"], st["links"]["unreached"]), (0, 0))
 
     def test_sudden_rise_gets_a_note(self):

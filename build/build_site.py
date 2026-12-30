@@ -1,4 +1,4 @@
-"""PRICE VERIFY 정적 사이트 빌더.
+"""PRICE DROP 정적 사이트 빌더.
 
 Supabase의 공개(읽기 전용) 키로 상품·판매처·일별 가격을 읽어
   - p/<id>.html   : 상품별 가격 기록 페이지 (검색 유입용)
@@ -571,7 +571,7 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]'),k=ev.target.closest('a[data-kakao]');if(k)gtag('event','kakao_join',{{slot:k.dataset.kakao}});if(a)gtag('event','affiliate_click',{{mall:'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
 </head>
 <body>
-<header><div class="wrap top"><a class="logo" href="{prefix or './'}">PRICE <b>VERIFY</b></a><a class="home" href="{home}">{CUR.short} 가격 내린 상품</a></div>
+<header><div class="wrap top"><a class="logo" href="{prefix or './'}">PRICE <b>DROP</b></a><a class="home" href="{home}">{CUR.short} 가격 내린 상품</a></div>
 <div class="wrap disclose">{e(CUR.disclose)}</div></header>
 <main class="wrap">
 """
@@ -720,8 +720,8 @@ def product_page(c: dict, o: dict, d: dict | None, related: list, site: str, upd
     cat = cat_name(c)
     canonical = f"{site}/{CUR.base}p/{pid}.html"
     nm, full = c.get("nm"), ""         # 알리만: '에디파이어 M60' 같은 짧은 이름 (names.py)
-    title = (f"{nm} 알리 가격 변동 기록 | PRICE VERIFY" if nm else f"{c['head']} 알리 가격 기록 | PRICE VERIFY" if c.get("head")
-             else f"{c['title']} 가격 기록·가격 추이 | PRICE VERIFY")
+    title = (f"{nm} 알리 가격 변동 기록 | PRICE DROP" if nm else f"{c['head']} 알리 가격 기록 | PRICE DROP" if c.get("head")
+             else f"{c['title']} 가격 기록·가격 추이 | PRICE DROP")
     h1 = f"{nm} 알리 가격 변동 기록" if nm else f"{c['title']} 가격 기록"
     code = own_code(c)
     rise = "" if stale else rise_note(c, o)
@@ -817,8 +817,8 @@ def category_page(cat: str, drops: list, rest: list, site: str, updated: str, sl
     canonical = f"{site}/{CUR.base}{kind}/{slug}.html"
     n = len(drops) + len(rest)
     word = f"{cat} 알리 상품" if kind == "b" else f"{cat} 가격 내린 {CUR.short} 상품"
-    title = (f"{cat} 알리익스프레스 가격 기록 · 오늘 내린 상품 | PRICE VERIFY" if kind == "b"
-             else f"{word} · 오늘 할인 순 | PRICE VERIFY")
+    title = (f"{cat} 알리익스프레스 가격 기록 · 오늘 내린 상품 | PRICE DROP" if kind == "b"
+             else f"{word} · 오늘 할인 순 | PRICE DROP")
     top = ", ".join(c.get("nm") or c["title"][:20] for c, _, _ in (drops or rest)[:3])
     desc = f"{CUR.short} {cat} 상품 {n:,}개의 가격을 매일 기록합니다. " + (f"오늘 내린 상품 {len(drops)}개: {top} 등." if drops else f"{top} 등.")
     lead = f"상품 {n:,}개의 가격을 매일 기록합니다. " + (
@@ -870,8 +870,8 @@ def claim_html(c: dict, cur) -> str:
 NOINDEX = False
 
 
-ABOUT = """<h1>PRICE VERIFY 소개</h1>
-<p>쿠팡 상품 페이지의 할인율은 판매처가 적은 정가를 기준으로 계산돼서, 실제로 어제보다 싸진 건지 알기 어렵습니다. PRICE VERIFY는 쿠팡 인기 상품의 가격을 매일 직접 기록해서, 지금 가격이 평소보다 싼지 비싼지 기록으로 보여 주는 사이트입니다.</p>
+ABOUT = """<h1>PRICE DROP 소개</h1>
+<p>쿠팡 상품 페이지의 할인율은 판매처가 적은 정가를 기준으로 계산돼서, 실제로 어제보다 싸진 건지 알기 어렵습니다. PRICE DROP은 쿠팡 인기 상품의 가격을 매일 직접 기록해서, 지금 가격이 평소보다 싼지 비싼지 기록으로 보여 주는 사이트입니다.</p>
 <h2>무엇을 기록하나요</h2>
 <ul>
 <li>쿠팡 카테고리별 인기 상품 1,500여 개의 가격을 쿠팡 파트너스 공식 상품 정보로 하루 4번 확인합니다.</li>
@@ -917,7 +917,7 @@ ABOUT = """<h1>PRICE VERIFY 소개</h1>
 
 
 PRIVACY = """<h1>개인정보 처리방침</h1>
-<p>PRICE VERIFY는 회원가입이나 개인정보 입력을 받지 않습니다.</p>
+<p>PRICE DROP은 회원가입이나 개인정보 입력을 받지 않습니다.</p>
 <h2>방문 통계</h2>
 <p>사이트 개선을 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키를 이용해 방문한 페이지, 유입 경로, 기기 종류 같은 통계를 수집하며 개인을 식별하는 정보는 받지 않습니다. 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가 기능(https://tools.google.com/dlpage/gaoptout)으로 수집을 막을 수 있습니다.</p>
 <h2>제휴 링크</h2>
@@ -1048,13 +1048,13 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
 
     today = now.strftime("%Y-%m-%d")
     updated = now.strftime("%Y-%m-%d %H:%M (한국 시간)")
-    (out / "about.html").write_text(head("사이트 소개: 쿠팡 가격을 기록하는 방법 | PRICE VERIFY",
-                                         "PRICE VERIFY가 쿠팡 가격을 기록하고 가격 하락을 판단하는 방법, 알아 두실 점과 운영 방식을 설명합니다.",
+    (out / "about.html").write_text(head("사이트 소개: 쿠팡 가격을 기록하는 방법 | PRICE DROP",
+                                         "PRICE DROP이 쿠팡 가격을 기록하고 가격 하락을 판단하는 방법, 알아 두실 점과 운영 방식을 설명합니다.",
                                          f"{site}/about.html", "", og_card(site))
                                     + ABOUT.replace("<!--LIMIT_WON-->", customs.limit_won(RATE)).replace("<!--RATE_NOTE-->", customs.rate_note(RATE))
                                     + foot("", updated), encoding="utf-8")
     urls.append((f"{site}/about.html", today))
-    (out / "privacy.html").write_text(head("개인정보 처리방침 | PRICE VERIFY", "PRICE VERIFY 개인정보 처리방침",
+    (out / "privacy.html").write_text(head("개인정보 처리방침 | PRICE DROP", "PRICE DROP 개인정보 처리방침",
                                            f"{site}/privacy.html", "", og_card(site)) + PRIVACY + foot("", updated), encoding="utf-8")
     sm = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
     sm += [f"<url><loc>{e(u)}</loc><lastmod>{d}</lastmod></url>" for u, d in urls]
@@ -1247,7 +1247,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
         "<!--CAT_DATA-->", hub_data(cats, [list_card(c, o, tax_info(tax_of(c, o))) for c, o in picks]))
     if CUR is ALI:
         reps = [
-            ("<title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE VERIFY</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE VERIFY</title>"),
+            ("<title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE DROP</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE DROP</title>"),
             ('content="쿠팡 상품 가격을 매일 직접 기록해, 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 카테고리별로 보여줍니다."',
              'content="알리익스프레스 상품의 한국 배송 원화 가격을 매일 직접 기록해, 판매자가 적은 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 보여줍니다."'),
             ('<span>이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</span>',
