@@ -283,6 +283,15 @@ class Nav(unittest.TestCase):
                 self.assertIn(f'src="{root}assets/share.js"', h)
                 self.assertNotIn("og:url", h)              # 카톡 미리보기가 공유 주소(?s)로 뜨게
         self.assertIn('src="assets/share.js"', self.page("index.html"))
+        # 메타 픽셀: 모든 화면이 같은 파일 하나만 부르고, 개인정보 처리방침에 적혀 있다
+        self.assertTrue((self.out / "assets/pixel.js").exists())
+        for f in self.out.rglob("*.html"):
+            h = f.read_text(encoding="utf-8")
+            if "googletagmanager" in h:
+                up = "../" * (len(f.relative_to(self.out).parts) - 1)
+                self.assertEqual(h.count(f'src="{up}assets/pixel.js"'), 1, f)
+        self.assertIn("메타 픽셀", self.page("privacy.html"))
+        self.assertIn("메타 픽셀", self.page("index.html"))
         self.assertIn('src="../assets/share.js"', self.page("ali/index.html"))
         self.assertTrue((self.out / "assets" / "share.js").is_file())
 
