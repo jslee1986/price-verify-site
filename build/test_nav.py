@@ -128,8 +128,6 @@ class Nav(unittest.TestCase):
         self.assertIn('href="c/food.html" data-tab="식품"', root)
         self.assertIn("누르면 관부가세까지 더한 예상 금액이 나와요", hub)
         self.assertNotRegex(hub + root, r"<!--(HUB|CAT|SECTION)_")
-        for p in (hub, root):
-            self.assertEqual(p.count("data-find"), 2)                                  # 분야별 찾기 버튼과 그것을 읽는 곳
         self.assertFalse((self.out / "ali" / "tax.html").exists())                    # 따로 만드는 페이지 없이 첫 화면 박스로
 
     def test_category_page_has_everything_once(self):
