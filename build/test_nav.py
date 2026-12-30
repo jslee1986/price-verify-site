@@ -87,7 +87,7 @@ class Nav(unittest.TestCase):
         for root, mine in (("", "cp-"), ("ali/", "ali-")):
             cards, info, files = self.lists(root)
             want = {c["id"] for c in CARDS if c["id"].startswith(mine)}
-            got = [c["id"] for c in cards] + [c["id"] for cat in info["cats"] if not cat.get("max") for c in files.get(cat["slug"], [])]
+            got = [c["id"] for c in cards] + [c["id"] for cat in info["cats"] for c in files.get(cat["slug"], [])]
             self.assertEqual((len(got), set(got)), (len(want), want))                 # 빠진 것도 두 번 나오는 것도 없음
             for cat in info["cats"]:
                 self.assertEqual(len(files.get(cat["slug"], [])), cat["rest"])
@@ -98,24 +98,6 @@ class Nav(unittest.TestCase):
             for c in cards + [c for v in files.values() for c in v]:                  # 박스에 나올 제휴 링크와 관부가세 문구
                 self.assertTrue(c["offers"][0]["aff_url"].startswith("https://"))
                 self.assertEqual("tax" in c, root == "ali/", c["id"])
-
-    def test_cheap_tab(self):
-        """1만원 이하: 다른 카테고리에 있는 상품을 금액으로 다시 모은 것. 페이지, 탭, 목록 파일의 개수가 맞는다."""
-        more = [card(f"cp-{7000 + i}", f"싼 상품 {i}", ("식품", "주방용품")[i % 2], 9000 + 100 * i) for i in range(16)]
-        with tempfile.TemporaryDirectory() as d:
-            self.out = Path(d) / "s"
-            b.build(json.loads(json.dumps(more + CARDS)), {}, "https://example.com", self.out, {}, RATE)
-            cards, info, files = self.lists()
-            every = {c["id"]: c["offers"][0]["base_price"] for c in cards + [c for v in files.values() for c in v]}
-            want = {k for k, p in every.items() if p <= 10000}
-            self.assertGreaterEqual(len(want), 10)
-            row = [c for c in info["cats"] if c.get("max")][0]
-            got = {c["id"] for c in files.get(b.CHEAP_SLUG, [])} | {c["id"] for c in cards if c["offers"][0]["base_price"] <= 10000}
-            self.assertEqual((got, row["n"], row["max"]), (want, len(want), 10000))
-            self.assertEqual(self.page(f"c/{b.CHEAP_SLUG}.html").count('class="mini"'), len(want))
-            self.assertIn(f'href="c/{b.CHEAP_SLUG}.html" data-tab="1만원 이하"', self.page("index.html"))
-        del self.out
-        self.assertFalse([c for c in self.lists()[1]["cats"] if c.get("max")])        # 10개가 안 되면 탭을 만들지 않는다
 
     def test_home_screen_files(self):
         m = json.loads(self.page("manifest.webmanifest"))
@@ -146,6 +128,8 @@ class Nav(unittest.TestCase):
         self.assertIn('href="c/food.html" data-tab="식품"', root)
         self.assertIn("누르면 관부가세까지 더한 예상 금액이 나와요", hub)
         self.assertNotRegex(hub + root, r"<!--(HUB|CAT|SECTION)_")
+        for p in (hub, root):
+            self.assertEqual(p.count("data-find"), 2)                                  # 분야별 찾기 버튼과 그것을 읽는 곳
         self.assertFalse((self.out / "ali" / "tax.html").exists())                    # 따로 만드는 페이지 없이 첫 화면 박스로
 
     def test_category_page_has_everything_once(self):

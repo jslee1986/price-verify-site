@@ -108,8 +108,19 @@
 
   /* 카테고리 탭: 할인 센 순서, 탭 옆 숫자 = 그 카테고리 상위 3개 평균 할인 */
   .tabs{position:sticky;top:0;z-index:5;background:var(--paper);padding:10px 0 12px}
-  .tabs .wrap{display:flex;flex-wrap:wrap;gap:8px}
-  .tabs .wrap::-webkit-scrollbar{display:none}
+  .tabs .wrap{display:flex;align-items:flex-start;gap:8px}
+  #tabs{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:8px}
+  #tabs::-webkit-scrollbar{display:none}
+  .find{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;background:var(--ink);color:#fff;border:0;border-radius:12px;padding:6px 12px;font-size:14px;line-height:1.2;font-weight:700;letter-spacing:-.02em;white-space:nowrap;cursor:pointer}
+  .find:hover{background:#000}
+  .find svg{width:20px;height:20px}
+  /* 분야별 찾기를 눌렀을 때: 모든 분야를 한눈에 */
+  .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .fields button{min-width:0;min-height:62px;text-align:left;background:var(--soft);border:1.5px solid transparent;border-radius:12px;padding:9px 12px;font-size:16px;line-height:1.35;font-weight:700;letter-spacing:-.02em;word-break:keep-all;cursor:pointer}
+  .fields button:hover{background:#e6e9ee}
+  .fields button[aria-current="true"]{border-color:var(--down);color:var(--down)}
+  .fields span{display:block;font-size:13.5px;font-weight:500;letter-spacing:0;color:var(--mute)}
+  .fields span b{color:var(--down)}
   .tab{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:72px;min-height:56px;background:var(--soft);border-radius:12px;padding:5px 15px;font-size:16.5px;line-height:1.3;font-weight:700;letter-spacing:-.02em;cursor:pointer;white-space:nowrap;text-decoration:none}
   .tab:hover{background:#e6e9ee}
   .tab span{color:var(--down);font-size:14px;font-weight:700;letter-spacing:0}
@@ -228,7 +239,8 @@
     .malls nav{margin:0 -16px}
     .malls nav a{flex:1 1 auto;padding-left:6px;padding-right:6px}
     /* 휴대폰: 탭은 한 줄로 밀어서 보기, 오른쪽이 흐려져 더 있다는 걸 보여줌 */
-    .tabs .wrap{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+    .tabs .wrap{padding-right:0}
+    #tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-right:28px;-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
     .names ul{columns:1}
     .intro{padding-top:20px;padding-bottom:8px}
     .lead{display:none}      /* 상품이 첫 화면에 바로 보이게. 같은 설명은 목록 아래에 있다 */
@@ -261,7 +273,7 @@
     </div>
     <!--CODE_BOX-->
   </div>
-  <nav class="tabs" aria-label="카테고리"><div class="wrap" id="tabs" role="tablist"><!--CAT_TABS--></div></nav>
+  <nav class="tabs" aria-label="카테고리"><div class="wrap"><button class="find" type="button" data-find aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>분야별 찾기</button><div id="tabs" role="tablist"><!--CAT_TABS--></div></div></nav>
   <div class="wrap">
     <p class="caption" id="caption"></p>
     <div class="kinds" id="kinds" role="group" aria-label="종류"></div>
@@ -631,14 +643,27 @@ function render(cards) {
   const code = STATIC && CAT.cats.find(c => c.code);          // 알리만: 할인코드 되는 상품 모아 보기
   const tabs = [{ key: '', label: '전체' }]
     .concat(code ? [{ key: code.name, label: code.name, note: `${n0(code.n)}개` }] : [])
-    .concat(CAT.cats.filter(c => c.max).map(c => ({ key: c.name, label: c.name, note: `${n0(c.n)}개` })))
     .concat(all.map(s => ({ key: s.name, label: s.name, pct: Math.round(s.avg) })))
-    .concat(CAT.cats.filter(c => !c.code && !c.max && !down.has(c.name)).map(c => ({ key: c.name, label: c.name })));
+    .concat(CAT.cats.filter(c => !c.code && !down.has(c.name)).map(c => ({ key: c.name, label: c.name })));
   // 누르면 이 화면에서 목록만 바뀐다. 주소는 검색엔진·새 탭 열기용 카테고리 페이지
   $('tabs').innerHTML = tabs.map(t => `<a class="tab" role="tab" href="${t.key && slug.has(t.key) ? `c/${esc(slug.get(t.key))}.html` : './'}" data-tab="${esc(t.key)}" aria-selected="false">${
     esc(t.label)}${t.pct ? `<span>-${t.pct}%</span>` : t.note ? `<span>${t.note}</span>` : ''}</a>`).join('');
   showTab('');
   track('top_categories', { cats: shown.map(s => s.name).join(',') });
+}
+
+/* ---------- 분야별 찾기: 모든 분야를 상품 수, 오늘 내린 수와 함께 한눈에 ---------- */
+function fieldsHtml() {
+  const now = document.querySelector('.tab[aria-selected="true"]')?.dataset.tab || '';
+  const down = new Map(VIEW.all.map(s => [s.name, s.list.length]));
+  const cats = CAT.cats.length ? CAT.cats : VIEW.all.map(s => ({ name: s.name, n: s.total }));
+  return `<h3>분야별 찾기</h3><div class="fields">${cats.map(c => `<button type="button" data-tab="${esc(c.name)}" aria-current="${c.name === now}">${esc(c.name)}<span>${
+    n0(c.n)}개${down.get(c.name) ? ` · <b>${n0(down.get(c.name))}개 내림</b>` : ''}</span></button>`).join('')}</div>`;
+}
+function toList() {
+  document.querySelector('.tabs').scrollIntoView();
+  const t = document.querySelector('.tab[aria-selected="true"]');
+  if (t) $('tabs').scrollLeft = t.offsetLeft - $('tabs').offsetLeft - 8;      // 고른 분야가 줄에서도 보이게
 }
 
 function showTab(key, kind = '') {
@@ -658,17 +683,14 @@ function showTab(key, kind = '') {
   }
   const cat = CAT.cats.find(c => c.name === key), kinds = (STATIC && cat && cat.kinds) || [];
   const at = kinds.findIndex(k => k[0] === kind);
-  const max = cat && cat.max;                             // '1만원 이하'처럼 금액으로 모은 탭
-  const mine = e => (max ? e.o.base_price <= max : e.cat === key) && (at < 0 || e.c.kind === kind);
-  const drops = (max ? VIEW.all.flatMap(x => x.list).sort((a, b) => b.d.pct - a.d.pct || b.d.amount - a.d.amount)
-    : (VIEW.all.find(x => x.name === key) || {}).list || []).filter(mine);
+  const mine = e => e.cat === key && (at < 0 || e.c.kind === kind);
+  const drops = ((VIEW.all.find(x => x.name === key) || {}).list || []).filter(mine);
   const others = ALL.filter(e => !e.d && mine(e));       // 자정이 지나 화면 쪽 판정에서 빠진 상품, 또는 DB에서 바로 읽은 전체
   const files = !STATIC || !cat ? 0 : at < 0 ? cat.rest : kinds[at][2];
   const rest = files + others.length;
   $('kinds').innerHTML = kinds.length ? [['전체', cat.n]].concat(kinds).map(([name, n], i) =>
     `<button class="kind" type="button" data-kind="${i ? esc(name) : ''}" data-of="${esc(key)}" aria-pressed="${i === at + 1}">${esc(name)}<span>${n0(n)}</span></button>`).join('') : '';
   if (cat && cat.code) cap.innerHTML = `할인코드가 있는 상품 ${n0(cat.n)}개입니다. 상품을 누르면 코드가 나옵니다. <a href="c/code.html">코드만 모아 보기</a>`;
-  else if (max) cap.textContent = `${key} 상품 ${n0(drops.length + rest)}개입니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다. ` : ''}배송비는 ${CONFIG.MALL_SHORT} 화면에서 확인하세요.`;
   else cap.textContent = `${at < 0 ? key : kind} ${n0(drops.length + rest)}개의 가격을 기록하고 있습니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다.` : '오늘 내린 상품은 없습니다.'}`;
   box.innerHTML = drops.map(e => cardHtml(e, false)).join('')
     + (rest && drops.length ? `<h2 class="rest">오늘 안 내린 상품<span>${n0(rest)}개</span></h2>` : '');
@@ -748,8 +770,15 @@ document.addEventListener('click', ev => {
       <p>'카톡으로 매일 받기'를 누르면 카카오톡 오픈채팅방으로 이동하며, 참여할 때 고른 프로필은 방에 있는 사람에게 보입니다.</p>`);
     return;
   }
+  if (on('[data-find]')) { openBox(fieldsHtml()); track('find_open', {}); return; }
   const tab = on('[data-tab]');
-  if (tab) { ev.preventDefault(); showTab(tab.dataset.tab); return; }
+  if (tab) {
+    ev.preventDefault();
+    const inBox = panel.contains(tab);                       // 분야별 찾기에서 고르면 박스를 닫고 목록 자리로 간다
+    if (inBox) { window.addEventListener('popstate', () => setTimeout(toList, 50), { once: true }); closeBox(); }
+    showTab(tab.dataset.tab);
+    return;
+  }
   const kind = on('[data-kind]');
   if (kind) { showTab(kind.dataset.of, kind.dataset.kind); return; }
   if (on('#more')) { loadMore(); return; }
