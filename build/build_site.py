@@ -564,6 +564,8 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 <meta property="og:type" content="website" />
 <meta property="og:title" content="{e(title)}" />
 <meta property="og:description" content="{e(desc)}" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#ffffff" />
 {extra}<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="{prefix}assets/page.css" />
 <script>{SHORT_SRC_JS}</script>
@@ -606,6 +608,12 @@ def kakao_box(slot: str) -> str:
         return ""
     return ('<aside class="kko-box"><p><b>매일 들어오기 번거로우면</b>그날 내린 쿠팡·알리 상품 목록 링크를 오전에 한 번만 보내드려요. '
             f'대화 없이 보기만 하는 방이에요.</p>{kakao_link(slot)}</aside>')
+
+
+def install_box() -> str:
+    """홈 화면에 추가 칸. 설치할 수 있는 브라우저에서만 build/share.js가 보이게 한다."""
+    return ('<aside class="app-box" data-install-box hidden><p><b>앱처럼 바로 열기</b>휴대폰이나 컴퓨터 바탕화면에 아이콘을 만들어요. 앱을 내려받지 않아도 돼요.</p>'
+            '<button type="button" data-install>홈 화면에 추가</button></aside>')
 
 
 def share_text(c: dict, o: dict, d: dict | None, tax: dict | None, old: bool) -> tuple[str, str]:
@@ -821,8 +829,9 @@ def sections(groups: list, prefix: str, after_first: str = "") -> str:
         f'<h2 id="s{i}">{e(k)} <span>{len(v):,}개</span></h2>\n{cards_grid(v, prefix)}{after_first if i == 1 else ""}' for i, (k, v) in enumerate(groups, 1))
 
 
-def category_page(cat: str, drops: list, rest: list, site: str, updated: str, slug: str | None = None, kind: str = "c") -> str:
-    """카테고리(c)·브랜드(b) 페이지: 오늘 내린 상품 먼저, 그다음 기록 중인 나머지 전부."""
+def category_page(cat: str, drops: list, rest: list, site: str, updated: str, slug: str | None = None, kind: str = "c",
+                  by=lambda x: sub_label(x[0].get("sub"))) -> str:
+    """카테고리(c)·브랜드(b) 페이지: 오늘 내린 상품 먼저, 그다음 기록 중인 나머지 전부. by = 나머지를 나누는 이름."""
     slug = slug or cat_slug(cat)
     canonical = f"{site}/{CUR.base}{kind}/{slug}.html"
     n = len(drops) + len(rest)
@@ -835,7 +844,7 @@ def category_page(cat: str, drops: list, rest: list, site: str, updated: str, sl
         f"오늘은 그중 {len(drops)}개가 내렸습니다." if drops else "오늘은 가격이 내린 상품이 없습니다.") + " 상품을 누르면 가격 기록을 볼 수 있습니다."
     groups = [("오늘 내린 상품", drops)] if drops else []
     if rest:
-        kinds = group_items(rest, lambda x: sub_label(x[0].get("sub")), SUB_MIN) if kind == "c" else [("", rest)]
+        kinds = group_items(rest, by, SUB_MIN) if kind == "c" else [("", rest)]
         groups += [(k or ("그 밖에 기록 중인 상품" if drops else "기록 중인 상품"), v) for k, v in kinds]
     body = f"""<nav class="crumb"><a href="../">{CUR.short} 첫 화면</a> › {e(cat)}</nav>
 <h1>{e(word)}</h1>
@@ -846,6 +855,7 @@ def category_page(cat: str, drops: list, rest: list, site: str, updated: str, sl
     return head(title, desc, canonical, root, og_card(site), home="../", noindex=NOINDEX) + body + foot(root, updated)
 
 
+CHEAP, CHEAP_TAB, CHEAP_SLUG = 10000, "1만원 이하", "under-10000"       # 금액으로 모은 탭과 그 페이지
 CODE_TAB, CODE_SLUG = "할인코드", "code"      # 알리 첫 화면의 '할인코드' 탭과 그 페이지(c/code.html)
 CODE_PICKS = 4                               # 첫 화면 오른쪽 할인코드 박스에 올릴 상품 수
 
@@ -1027,7 +1037,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
         shutil.rmtree(out)
     out.mkdir(parents=True)
     (out / "assets").mkdir()
-    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", OG_CARD, INDEXNOW_KEY + ".txt"):
+    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-mask.png", OG_CARD, INDEXNOW_KEY + ".txt"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
     for name in ("page.css", "share.js", "jjim.js"):
@@ -1095,6 +1105,7 @@ def jjim_page(site: str, updated: str) -> str:
 <noscript><p>찜한 상품을 보려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
 <p class="small">찜은 지금 쓰는 휴대폰이나 컴퓨터의 이 브라우저에만 저장돼요. 다른 곳에서 보려면 '찜 목록 보내기'로 링크를 보내세요.</p>
 <template id="heart">{HEART}</template>
+{install_box()}
 {kakao_box('jjim')}
 """ + foot("../", updated)
 
@@ -1131,7 +1142,7 @@ def hub_tabs(cats: list) -> str:
     """첫 화면 카테고리 탭. 화면에서는 누르면 그 자리에서 목록이 바뀌고, 링크는 검색엔진과 새 탭 열기용으로 카테고리 페이지에 이어 둔다."""
     return '<a class="tab" role="tab" href="./" data-tab="" aria-selected="true">전체</a>' + "".join(
         f'<a class="tab" role="tab" href="c/{e(c["slug"])}.html" data-tab="{e(c["name"])}" aria-selected="false">{e(c["name"])}'
-        f'{f"<span>{c["n"]}개</span>" if c.get("code") else ""}</a>' for c in cats)
+        f'{f"<span>{c["n"]}개</span>" if c.get("code") or c.get("max") else ""}</a>' for c in cats)
 
 
 def code_picks(coded: list) -> list:
@@ -1272,7 +1283,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
     """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭·(알리) 할인코드 박스를 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "").replace("<!--KAKAO_TOP-->", kakao_link("top") if nav else "")
-    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state)).replace("<!--KAKAO_BOX-->", kakao_box("list") + hub_guide(entries, by_cat))
+    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state)).replace("<!--KAKAO_BOX-->", kakao_box("list") + install_box() + hub_guide(entries, by_cat))
     s = hub_first(s, by_cat, newest_check(o for _pid, _c, o, _d, stale in entries if not stale))
     picks = code_picks(coded)
     s = s.replace("<!--CODE_BOX-->", code_box(picks, len(coded))).replace('<div class="wrap intro">', f'<div class="wrap intro{" two" if picks else ""}">')
@@ -1429,6 +1440,13 @@ def build_section(cards_raw: list[dict], archive: dict, site: str, out: Path, no
         if coded:
             write_list(CODE_SLUG, coded)
             cats.append({"name": CODE_TAB, "slug": CODE_SLUG, "n": len(coded), "rest": len(coded), "code": 1})
+    cheap = [x for v in all_cats.values() for x in v if (x[1].get("base_price") or 0) <= CHEAP]
+    if len(cheap) >= 10:
+        down, rest = split(cheap)
+        (base / "c" / f"{CHEAP_SLUG}.html").write_text(category_page(CHEAP_TAB, down, rest, site, updated, slug=CHEAP_SLUG, by=lambda x: cat_name(x[0])), encoding="utf-8")
+        urls.append((f"{surl}c/{CHEAP_SLUG}.html", today))
+        write_list(CHEAP_SLUG, rest)
+        cats.append({"name": CHEAP_TAB, "slug": CHEAP_SLUG, "n": len(cheap), "rest": len(rest), "max": CHEAP})
     for cat, n in cat_list:
         down, rest = split(all_cats[cat])
         row = {"name": cat, "slug": cat_slug(cat), "n": n, "rest": len(rest)}

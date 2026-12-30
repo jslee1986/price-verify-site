@@ -8,6 +8,8 @@
 <title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE DROP</title>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"PRICE DROP","alternateName":["프라이스드랍","pricedrop.kr"],"url":"https://pricedrop.kr/"}</script>
 <meta name="description" content="쿠팡 상품 가격을 매일 직접 기록해, 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 카테고리별로 보여줍니다." />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#ffffff" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <style>
@@ -50,6 +52,11 @@
   .kko-box p{flex:1 1 250px;margin:0;font-size:14.5px;color:var(--sub);word-break:keep-all}
   .kko-box b{display:block;font-size:17px;letter-spacing:-.02em;color:var(--ink)}
   .kko-box .kko{flex:0 1 auto;font-size:15.5px;text-align:center;border-radius:10px;padding:12px 20px}
+  .app-box{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;max-width:800px;margin:14px auto 0;padding:16px 18px;border:1.5px solid var(--line);border-radius:14px}
+  .app-box[hidden]{display:none}
+  .app-box p{flex:1 1 250px;margin:0;font-size:14.5px;color:var(--sub);word-break:keep-all}
+  .app-box b{display:block;font-size:17px;letter-spacing:-.02em;color:var(--ink)}
+  .app-box button{flex:0 1 auto;border:0;background:var(--ink);color:#fff;font:inherit;font-size:15.5px;font-weight:700;border-radius:10px;padding:12px 20px;white-space:nowrap;cursor:pointer}
   .summary{font-size:16px;line-height:1.6;color:var(--sub);margin:8px 0 0;max-width:72ch;word-break:keep-all}
   .summary b{color:var(--ink)}
   .summary span{display:block;margin-top:4px}
@@ -227,7 +234,7 @@
     .lead{display:none}      /* 상품이 첫 화면에 바로 보이게. 같은 설명은 목록 아래에 있다 */
     .kinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:0 16px}
     .kinds::-webkit-scrollbar{display:none}
-    .kko-box .kko{flex:1 1 100%}
+    .kko-box .kko,.app-box button{flex:1 1 100%}
   }
   @media (max-width:360px){ .malls nav a{font-size:16.5px} .cnt{margin-left:4px;padding:4px 7px;font-size:12px} .panel .share{min-width:50px;padding:0} .panel .share:not(.ok) span{display:none} }
   @media (max-width:350px){ .shot{flex-basis:96px;width:96px;height:96px} .card .heart{left:56px;top:74px} .card{gap:12px} .body .trend{display:none} .body .btn{grid-column:1/-1} }
@@ -624,8 +631,9 @@ function render(cards) {
   const code = STATIC && CAT.cats.find(c => c.code);          // 알리만: 할인코드 되는 상품 모아 보기
   const tabs = [{ key: '', label: '전체' }]
     .concat(code ? [{ key: code.name, label: code.name, note: `${n0(code.n)}개` }] : [])
+    .concat(CAT.cats.filter(c => c.max).map(c => ({ key: c.name, label: c.name, note: `${n0(c.n)}개` })))
     .concat(all.map(s => ({ key: s.name, label: s.name, pct: Math.round(s.avg) })))
-    .concat(CAT.cats.filter(c => !c.code && !down.has(c.name)).map(c => ({ key: c.name, label: c.name })));
+    .concat(CAT.cats.filter(c => !c.code && !c.max && !down.has(c.name)).map(c => ({ key: c.name, label: c.name })));
   // 누르면 이 화면에서 목록만 바뀐다. 주소는 검색엔진·새 탭 열기용 카테고리 페이지
   $('tabs').innerHTML = tabs.map(t => `<a class="tab" role="tab" href="${t.key && slug.has(t.key) ? `c/${esc(slug.get(t.key))}.html` : './'}" data-tab="${esc(t.key)}" aria-selected="false">${
     esc(t.label)}${t.pct ? `<span>-${t.pct}%</span>` : t.note ? `<span>${t.note}</span>` : ''}</a>`).join('');
@@ -650,14 +658,17 @@ function showTab(key, kind = '') {
   }
   const cat = CAT.cats.find(c => c.name === key), kinds = (STATIC && cat && cat.kinds) || [];
   const at = kinds.findIndex(k => k[0] === kind);
-  const mine = e => e.cat === key && (at < 0 || e.c.kind === kind);
-  const drops = ((VIEW.all.find(x => x.name === key) || {}).list || []).filter(mine);
+  const max = cat && cat.max;                             // '1만원 이하'처럼 금액으로 모은 탭
+  const mine = e => (max ? e.o.base_price <= max : e.cat === key) && (at < 0 || e.c.kind === kind);
+  const drops = (max ? VIEW.all.flatMap(x => x.list).sort((a, b) => b.d.pct - a.d.pct || b.d.amount - a.d.amount)
+    : (VIEW.all.find(x => x.name === key) || {}).list || []).filter(mine);
   const others = ALL.filter(e => !e.d && mine(e));       // 자정이 지나 화면 쪽 판정에서 빠진 상품, 또는 DB에서 바로 읽은 전체
   const files = !STATIC || !cat ? 0 : at < 0 ? cat.rest : kinds[at][2];
   const rest = files + others.length;
   $('kinds').innerHTML = kinds.length ? [['전체', cat.n]].concat(kinds).map(([name, n], i) =>
     `<button class="kind" type="button" data-kind="${i ? esc(name) : ''}" data-of="${esc(key)}" aria-pressed="${i === at + 1}">${esc(name)}<span>${n0(n)}</span></button>`).join('') : '';
   if (cat && cat.code) cap.innerHTML = `할인코드가 있는 상품 ${n0(cat.n)}개입니다. 상품을 누르면 코드가 나옵니다. <a href="c/code.html">코드만 모아 보기</a>`;
+  else if (max) cap.textContent = `${key} 상품 ${n0(drops.length + rest)}개입니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다. ` : ''}배송비는 ${CONFIG.MALL_SHORT} 화면에서 확인하세요.`;
   else cap.textContent = `${at < 0 ? key : kind} ${n0(drops.length + rest)}개의 가격을 기록하고 있습니다. ${drops.length ? `오늘 내린 ${n0(drops.length)}개가 먼저 나옵니다.` : '오늘 내린 상품은 없습니다.'}`;
   box.innerHTML = drops.map(e => cardHtml(e, false)).join('')
     + (rest && drops.length ? `<h2 class="rest">오늘 안 내린 상품<span>${n0(rest)}개</span></h2>` : '');
