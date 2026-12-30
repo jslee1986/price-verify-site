@@ -1,0 +1,17 @@
+{
+  "name": "PRICE DROP 매일 가격 기록",
+  "short_name": "PRICE DROP",
+  "description": "쿠팡과 알리익스프레스에서 오늘 가격이 내린 상품",
+  "lang": "ko",
+  "id": "/",
+  "start_url": "/?utm_source=homescreen&utm_medium=app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

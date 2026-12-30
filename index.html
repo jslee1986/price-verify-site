@@ -8,6 +8,8 @@
 <title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE DROP</title>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"PRICE DROP","alternateName":["프라이스드랍","pricedrop.kr"],"url":"https://pricedrop.kr/"}</script>
 <meta name="description" content="쿠팡 상품 가격을 매일 직접 기록해, 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 카테고리별로 보여줍니다." />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="theme-color" content="#ffffff" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <style>
@@ -50,6 +52,11 @@
   .kko-box p{flex:1 1 250px;margin:0;font-size:14.5px;color:var(--sub);word-break:keep-all}
   .kko-box b{display:block;font-size:17px;letter-spacing:-.02em;color:var(--ink)}
   .kko-box .kko{flex:0 1 auto;font-size:15.5px;text-align:center;border-radius:10px;padding:12px 20px}
+  .app-box{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;max-width:800px;margin:14px auto 0;padding:16px 18px;border:1.5px solid var(--line);border-radius:14px}
+  .app-box[hidden]{display:none}
+  .app-box p{flex:1 1 250px;margin:0;font-size:14.5px;color:var(--sub);word-break:keep-all}
+  .app-box b{display:block;font-size:17px;letter-spacing:-.02em;color:var(--ink)}
+  .app-box button{flex:0 1 auto;border:0;background:var(--ink);color:#fff;font:inherit;font-size:15.5px;font-weight:700;border-radius:10px;padding:12px 20px;white-space:nowrap;cursor:pointer}
   .summary{font-size:16px;line-height:1.6;color:var(--sub);margin:8px 0 0;max-width:72ch;word-break:keep-all}
   .summary b{color:var(--ink)}
   .summary span{display:block;margin-top:4px}
@@ -227,7 +234,7 @@
     .lead{display:none}      /* 상품이 첫 화면에 바로 보이게. 같은 설명은 목록 아래에 있다 */
     .kinds{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:0 16px}
     .kinds::-webkit-scrollbar{display:none}
-    .kko-box .kko{flex:1 1 100%}
+    .kko-box .kko,.app-box button{flex:1 1 100%}
   }
   @media (max-width:360px){ .malls nav a{font-size:16.5px} .cnt{margin-left:4px;padding:4px 7px;font-size:12px} .panel .share{min-width:50px;padding:0} .panel .share:not(.ok) span{display:none} }
   @media (max-width:350px){ .shot{flex-basis:96px;width:96px;height:96px} .card .heart{left:56px;top:74px} .card{gap:12px} .body .trend{display:none} .body .btn{grid-column:1/-1} }

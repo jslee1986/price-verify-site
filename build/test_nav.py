@@ -99,6 +99,14 @@ class Nav(unittest.TestCase):
                 self.assertTrue(c["offers"][0]["aff_url"].startswith("https://"))
                 self.assertEqual("tax" in c, root == "ali/", c["id"])
 
+    def test_home_screen_files(self):
+        m = json.loads(self.page("manifest.webmanifest"))
+        for i in m["icons"]:
+            self.assertTrue((self.out / i["src"].lstrip("/")).is_file(), i["src"])
+        for p in ("index.html", "ali/index.html", "jjim/index.html", "c/food.html"):
+            self.assertIn('<link rel="manifest" href="/manifest.webmanifest" />', self.page(p), p)
+        self.assertIn("data-install-box hidden", self.page("index.html"))
+
     def test_box_shows_tax_included_price(self):
         _cards, _info, files = self.lists("ali/")
         by = {c["id"]: c["tax"] for v in files.values() for c in v}

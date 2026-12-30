@@ -92,6 +92,29 @@
   paint();
 })();
 
+/* 홈 화면에 추가: 브라우저가 설치할 수 있다고 알려 줄 때(안드로이드 크롬·삼성 인터넷)만 버튼 칸을 보인다.
+   아이폰 사파리는 버튼으로 띄울 수 없어 방법을 알려 준다. 인스타·카톡 속 브라우저나 이미 설치한 화면에서는 숨은 채로 둔다. */
+(function () {
+  var ask = null, ua = navigator.userAgent;
+  var app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var ios = /iPhone|iPad/.test(ua) && /Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|NAVER|KAKAO|Instagram|FBA[NV]/i.test(ua);
+  function show(on) { document.querySelectorAll('[data-install-box]').forEach(function (b) { b.hidden = !on; }); }
+  function track(name) { try { gtag('event', name, { how: ios ? 'ios' : 'prompt' }); } catch (e) {} }
+  if (app) return;
+  if (ios) show(true);
+  window.addEventListener('beforeinstallprompt', function (ev) { ev.preventDefault(); ask = ev; show(true); });
+  window.addEventListener('appinstalled', function () { show(false); track('app_installed'); });
+  document.addEventListener('click', function (ev) {
+    if (!ev.target.closest('[data-install]')) return;
+    track('install_click');
+    if (!ask) { window.Jjim.toast("아래쪽 공유 버튼을 누르고 '홈 화면에 추가'를 고르세요"); return; }
+    ask.prompt();
+    ask.userChoice.then(function (c) { if (c && c.outcome === 'accepted') show(false); });
+    ask = null;
+    show(false);                               // 한 번 물어본 창은 다시 못 띄운다. 거절하면 브라우저가 다시 알려 줄 때 나온다
+  });
+})();
+
 /* 상품 공유 버튼: 휴대폰은 공유 창(카톡 등)을 열고, 컴퓨터나 앱 속 브라우저처럼 공유 창이 없는 곳은 주소를 복사한다.
    할인코드 복사 버튼(알리)도 여기서 처리한다. 첫 화면 박스(index.html)와 상품 페이지(build_site.py)가 같이 쓴다. */
 (function () {
