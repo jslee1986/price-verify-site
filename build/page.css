@@ -155,3 +155,14 @@ footer{color:var(--mute);font-size:13.5px;padding:20px 16px 40px}
 .faq dt{font-weight:700;margin:18px 0 6px;word-break:keep-all}
 .faq dt:first-child{margin-top:4px}
 .faq dd{margin:0;color:var(--sub);line-height:1.7;word-break:keep-all}
+@media (max-width:360px){ .share{min-width:50px;padding:0} .share:not(.ok) span{display:none} }
+/* 찜 버튼과 알림 (첫 화면 index.html과 같은 모양) */
+.homes{display:flex;gap:16px}
+.heart{color:#5a6270;background:rgba(255,255,255,.92);border:0;padding:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.heart svg{width:22px;height:22px;display:block}
+.heart[aria-pressed="true"]{color:#e0314f}
+.heart[aria-pressed="true"] svg{fill:currentColor}
+.buy .heart{flex:0 0 50px;border:1.5px solid var(--line);border-radius:10px}
+#toast{position:fixed;left:50%;bottom:22px;z-index:40;width:max-content;max-width:calc(100vw - 32px);transform:translate(-50%,20px);display:flex;align-items:center;gap:14px;background:#14181f;color:#fff;font-size:15px;line-height:1.45;border-radius:12px;padding:12px 16px;word-break:keep-all;opacity:0;visibility:hidden;transition:opacity .15s,transform .15s,visibility .15s}
+#toast.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
+#toast a,#toast button{flex:0 0 auto;background:none;border:0;padding:4px 0;font:inherit;font-weight:700;color:#a9c1ff;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
