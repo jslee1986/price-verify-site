@@ -111,7 +111,7 @@ def head_text(rows: list[dict], book: dict, today: str) -> tuple[str, str]:
     y, m = int(today[:4]), int(today[5:7])
     sure = [r for r in rows if r["code"].get("ok")]
     if not sure and not book["site"]:
-        return (f"{m}월 알리 할인코드 되는 상품 모음 ({y}년) | PRICE VERIFY",
+        return (f"{m}월 알리 할인코드 되는 상품 모음 ({y}년) | PRICE DROP",
                 f"{y}년 {m}월 알리익스프레스 상품별 할인코드(프로모션 코드)를 하루 2번 확인해서 모읍니다. 넣는 방법과 안 될 때 확인할 것도 적어 두었습니다.")
     day = ko(max([r["code"]["ok"] for r in sure] + [s["ok"] for s in book["site"]]))
     parts = [f"{day} 알리 결제 화면에 직접 넣어 보고 되는 할인코드(프로모션 코드)만 모았습니다."]
@@ -121,7 +121,7 @@ def head_text(rows: list[dict], book: dict, today: str) -> tuple[str, str]:
         parts.append(f"{some([r['brand'] for r in sure])} {len(sure)}개 상품에 쓸 수 있습니다.")
     if book["tried"]:
         parts.append(f"안 되는 코드 {len(book['tried'])}개와 넣는 방법도 적어 두었습니다.")
-    return f"{m}월 알리 할인코드, 직접 넣어 보고 되는 것만 ({y}년) | PRICE VERIFY", " ".join(parts)
+    return f"{m}월 알리 할인코드, 직접 넣어 보고 되는 것만 ({y}년) | PRICE DROP", " ".join(parts)
 
 
 def answer(rows: list[dict], book: dict, state: dict | None) -> str:

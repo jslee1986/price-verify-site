@@ -122,7 +122,7 @@ class Page(unittest.TestCase):
         self.assertEqual(re.findall(r"<li>(OLD\d+)</li>", page), ["OLD01", "OLD02"])
         self.assertNotIn('data-copy="OLD', page)                                                     # 안 되는 코드에는 복사 버튼을 달지 않는다
         self.assertIn("인터넷에 도는 코드 2개를", page)
-        self.assertRegex(page, r"<title>\d+월 알리 할인코드, 직접 넣어 보고 되는 것만 \(\d{4}년\) \| PRICE VERIFY</title>")
+        self.assertRegex(page, r"<title>\d+월 알리 할인코드, 직접 넣어 보고 되는 것만 \(\d{4}년\) \| PRICE DROP</title>")
         self.assertIn(f'"dateModified": "{TODAY}T09:05:00+09:00"', page)
 
     def test_money_and_links(self):
