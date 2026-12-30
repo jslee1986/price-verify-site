@@ -1071,7 +1071,7 @@ def section_nav(active: str, root: str) -> str:
     links = [("coupang", "쿠팡", root or "./"), ("ali", "알리익스프레스", root + "ali/")]
     return ('<div class="wrap malls"><nav aria-label="쇼핑몰">' + "".join(
         f'<a href="{href}"{" aria-current=\"page\"" if key == active else ""}>{label}</a>' for key, label, href in links)
-            + f"</nav>{kakao_link('top')}</div>")
+            + "</nav></div>")
 
 
 def hub_summary(entries: list, by_cat: dict, state: dict | None = None) -> str:
@@ -1190,7 +1190,7 @@ def hub_cards(items: list) -> str:
             f'<p class="was"><s>{won(d["ref"])}</s>{e(d["basis"])}</p>'
             + (f'<p class="claim cp">코드 넣으면 {won(c["code"]["p"])}</p>' if own_code(c) else "")
             + (f'<p class="claim tx">{e(card_tax)}</p>' if card_tax else "")
-            + (f'<p class="claim">{CUR.short} 표시 할인 -{off}% (표시 정가 {won(lp)})</p>' if off >= 1 else "")
+            + (f'<p class="claim">{CUR.short} 표시 할인 -{off}%<span class="lp"> (표시 정가 {won(lp)})</span></p>' if off >= 1 else "")
             + ('<div class="trend"><svg viewBox="0 0 120 26" aria-hidden="true"></svg></div>' if len(c.get("spark") or []) >= 2 else "")
             + f'<a class="btn" href="{e(safe_url(o["aff_url"]))}" target="_blank" rel="sponsored noopener noreferrer" '
               f'data-mall="{e(o["mall"])}" data-pid="{e(c["id"])}" data-slot="card">{CUR.short}에서 보기</a></div></article>')
@@ -1238,7 +1238,7 @@ def hub_guide(entries: list, by_cat: dict) -> str:
 def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: str, cats: list = (), state: dict | None = None, coded: list = ()) -> str:
     """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭·(알리) 할인코드 박스를 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
-    s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "")
+    s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "").replace("<!--KAKAO_TOP-->", kakao_link("top") if nav else "")
     s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state)).replace("<!--KAKAO_BOX-->", kakao_box("list") + hub_guide(entries, by_cat))
     s = hub_first(s, by_cat, newest_check(o for _pid, _c, o, _d, stale in entries if not stale))
     picks = code_picks(coded)
@@ -1250,8 +1250,8 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
             ("<title>쿠팡 가격 변동 기록 · 오늘 내린 상품 | PRICE VERIFY</title>", "<title>오늘 진짜로 가격 내린 알리익스프레스 상품 | PRICE VERIFY</title>"),
             ('content="쿠팡 상품 가격을 매일 직접 기록해, 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 카테고리별로 보여줍니다."',
              'content="알리익스프레스 상품의 한국 배송 원화 가격을 매일 직접 기록해, 판매자가 적은 정가가 아닌 실제 기록 대비로 오늘 내린 상품을 보여줍니다."'),
-            ('<div class="wrap disclose">이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</div>',
-             f'<div class="wrap disclose">{e(ALI.disclose)}</div>'),
+            ('<span>이 사이트는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</span>',
+             f'<span>{e(ALI.disclose)}</span>'),
             ("<h1>오늘 주목해볼 가격인하 쿠팡상품</h1>", "<h1>오늘 진짜로 가격 내린 알리익스프레스 상품</h1>"),
             ("쿠팡은 같은 상품도 가격이 수시로 오르내립니다. 매일 가격을 기록해서 지금이 쌀 때인지 비쌀 때인지 한눈에 보이게 정리했어요.",
              "알리 할인율은 판매자가 적은 정가 기준이라 늘 50% 할인처럼 보입니다. 한국 배송 원화 가격을 매일 기록해서, "
