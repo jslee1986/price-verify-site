@@ -569,6 +569,7 @@ def head(title: str, desc: str, canonical: str, prefix: str, extra: str = "", ho
 {extra}<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
 <link rel="stylesheet" href="{prefix}assets/page.css" />
 <script>{SHORT_SRC_JS}</script>
+<script defer src="{prefix}assets/pixel.js"></script>
 <script async src="https://www.googletagmanager.com/gtag/js?id={GA_ID}"></script>
 <script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','{GA_ID}');
 document.addEventListener('click',function(ev){{var a=ev.target.closest('a[data-pid]'),k=ev.target.closest('a[data-kakao]');if(k)gtag('event','kakao_join',{{slot:k.dataset.kakao}});if(a)gtag('event','affiliate_click',{{mall:a.dataset.mall||'{CUR.name}',product_id:a.dataset.pid,slot:a.dataset.slot||''}});}});</script>
@@ -938,6 +939,8 @@ PRIVACY = """<h1>개인정보 처리방침</h1>
 <p>PRICE DROP은 회원가입이나 개인정보 입력을 받지 않습니다.</p>
 <h2>방문 통계</h2>
 <p>사이트 개선을 위해 구글 애널리틱스를 사용합니다. 구글 애널리틱스는 쿠키를 이용해 방문한 페이지, 유입 경로, 기기 종류 같은 통계를 수집하며 개인을 식별하는 정보는 받지 않습니다. 브라우저 설정에서 쿠키를 거부하거나 구글 애널리틱스 차단 부가 기능(https://tools.google.com/dlpage/gaoptout)으로 수집을 막을 수 있습니다.</p>
+<h2>광고 효과 측정</h2>
+<p>인스타그램과 페이스북 광고의 효과를 보기 위해 메타 픽셀을 사용합니다. 메타 픽셀은 쿠키를 이용해 방문한 페이지 주소, 구매 버튼과 카톡 버튼과 찜 버튼을 눌렀는지, 구매 버튼을 누른 상품의 번호, 브라우저와 접속 정보(IP 주소 등)를 메타(Meta Platforms, Inc.)로 보내며, 메타는 이를 광고 측정과 맞춤 광고에 쓸 수 있습니다. 찜 페이지에서는 사용하지 않습니다. 브라우저 설정에서 쿠키를 거부하거나, 인스타그램·페이스북의 광고 설정에서 광고주가 보낸 활동 정보를 쓰지 않게 할 수 있습니다.</p>
 <h2>찜한 상품</h2>
 <p>찜한 상품의 번호, 이름, 담은 날과 담은 가격은 쓰고 있는 기기의 브라우저에만 저장되며 이 사이트의 서버로 보내지 않습니다. 하트를 다시 누르거나 브라우저의 사이트 데이터를 지우면 없어집니다.</p>
 <h2>제휴 링크</h2>
@@ -1038,7 +1041,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
     for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-mask.png", OG_CARD, INDEXNOW_KEY + ".txt"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
-    for name in ("page.css", "share.js", "jjim.js"):
+    for name in ("page.css", "share.js", "jjim.js", "pixel.js"):
         shutil.copy2(ROOT / "build" / name, out / "assets" / name)
     if (ROOT / "ali").exists():
         shutil.copytree(ROOT / "ali", out / "ali")     # 알리 앱 콜백 페이지 (검색 제외)
@@ -1303,6 +1306,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
             ("  MIN_STATIC: 100,", "  MIN_STATIC: 30,"),
             ('href="about.html"', 'href="../about.html"'),
             ('src="assets/share.js"', 'src="../assets/share.js"'),
+            ('src="assets/pixel.js"', 'src="../assets/pixel.js"'),
             ('<meta name="naver-site-verification" content="d7f2901a5c4bb04bae4f4a9cfb07b045b218264e" />\n'
              '<meta name="msvalidate.01" content="D847F692F4AEED299C2337DF49A95F94" />\n', ""),
         ]
