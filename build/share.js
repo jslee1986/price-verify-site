@@ -1,7 +1,8 @@
 /* 찜: 상품 번호와 담은 날·담은 가격을 이 브라우저(localStorage)에만 저장한다. 서버로 보내지 않는다.
-   첫 화면(index.html)의 '찜' 탭이 읽어 그사이 얼마 내렸는지 보여 준다. { 번호: { p: 담은 가격, d: 담은 날, t: 이름, i: 사진 } } */
+   찜 페이지(build/jjim.js)가 읽어 그사이 얼마 내렸는지 보여 준다. { 번호: { p: 담은 가격, d: 담은 날, t: 이름, i: 사진 } } */
 (function () {
-  var KEY = 'jjim', MAX = 50, mem = {}, timer;
+  var KEY = 'jjim', MAX = 50, mem = {}, timer, got = {};
+  var ROOT = new URL('../', document.currentScript.src).href;      // 사이트 첫 주소 (이 파일은 assets/ 안에 있다)
   function all() {
     try { var o = JSON.parse(localStorage.getItem(KEY)); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; }
     catch (e) { return Object.assign({}, mem); }
@@ -18,7 +19,28 @@
       var on = !!o[b.dataset.save];
       b.setAttribute('aria-pressed', String(on));
     });
-    document.dispatchEvent(new Event('jjim'));
+    count();
+  }
+  var dir = function (id) { return ROOT + (/^ali-/.test(id) ? 'ali/' : ''); };
+  var page = function (id) { return String(id).replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80); };
+  // 담은 상품의 지금 가격 (사이트를 만들 때 상품마다 만들어 둔 파일). 더는 확인하지 않는 상품은 null
+  function now(id) {
+    return got[id] = got[id] || fetch(dir(id) + 'data/p/' + page(id) + '.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+  }
+  // 담은 뒤 내린 금액. 담은 날부터 같은 옵션 기록이 이어진 상품만 견준다 (옵션이 바뀌었으면 다른 물건이라 0)
+  function drop(c, s) {
+    return c && (c.spark || []).some(function (p) { return p.d <= s.d; }) ? Math.max(0, s.p - c.offers[0].base_price) : 0;
+  }
+  // 맨 위 '찜' 칸에 개수를 적고, 담은 뒤 내린 상품이 있으면 '2개 내림'으로 바꾼다
+  function count() {
+    var el = document.querySelector('[data-jjim-count]'), o = all(), ids = Object.keys(o);
+    if (!el) return;
+    el.hidden = !ids.length; el.textContent = ids.length; el.classList.remove('down');
+    Promise.all(ids.map(function (id) { return now(id).then(function (c) { return drop(c, o[id]) > 0; }); })).then(function (list) {
+      var n = list.filter(Boolean).length;
+      if (n && Object.keys(all()).join() === ids.join()) { el.textContent = n + '개 내림'; el.classList.add('down'); }
+    });
   }
   function toast(text, label, act) {          // act = 누르면 할 일(함수) 또는 갈 주소
     var t = document.getElementById('toast');
@@ -63,10 +85,10 @@
     if (r.full) { toast('찜은 ' + MAX + '개까지 담을 수 있어요'); return; }
     track('add_to_wishlist', id);
     if (!r.kept) { toast('이 브라우저는 저장을 막아 두어서 창을 닫으면 찜이 사라져요'); return; }
-    toast('찜했어요. 다음에 오면 얼마 내렸는지 보여드려요', '보기', (/^ali-/.test(id) ? '/ali/' : '/') + '#jjim');
+    toast('찜했어요. 다음에 오면 얼마 내렸는지 보여드려요', '보기', ROOT + 'jjim/');
   });
   window.addEventListener('storage', function (ev) { if (ev.key === KEY) paint(); });
-  window.Jjim = { all: all, add: add, toast: toast };
+  window.Jjim = { all: all, add: add, toast: toast, now: now, drop: drop, dir: dir, page: page };
   paint();
 })();
 

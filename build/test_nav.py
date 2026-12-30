@@ -291,8 +291,13 @@ class Nav(unittest.TestCase):
                     self.assertEqual((str(x["id"]), x["offers"][0]["base_price"]), (m[1], int(m[2])))
                     seen += 1
             self.assertGreaterEqual(seen, 30)
-        self.assertIn('data-tab="찜"', self.page("index.html"))
-        self.assertIn('data-tab="찜"', self.page("ali/index.html"))
+        for p, href in (("index.html", "jjim/"), ("ali/index.html", "../jjim/"), ("jjim/index.html", "../jjim/")):
+            self.assertRegex(self.page(p), f'<a href="{href}"[^>]*>찜<span class="cnt" data-jjim-count hidden>')
+        j = self.page("jjim/index.html")
+        self.assertIn('content="noindex,follow"', j)
+        self.assertIn(b.e(b.COUPANG.disclose), j)
+        self.assertIn(b.e(b.ALI.disclose), j)
+        self.assertNotIn("/jjim/", self.page("sitemap.xml"))
 
     def test_share_text(self):
         c = card("cp-1", "아주  긴 이름 " * 12, "식품", 9000)
