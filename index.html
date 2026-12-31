@@ -36,6 +36,10 @@
 
   .intro{padding-top:24px;padding-bottom:14px}
   h1{font-size:clamp(22px,3.2vw,30px);line-height:1.2;margin:0;letter-spacing:-.035em;font-weight:800;word-break:keep-all}
+  .adpick{padding-top:18px;padding-bottom:22px;border-bottom:8px solid var(--soft)}
+  .adpick h2{font-size:22px;line-height:1.3;letter-spacing:-.03em;margin:0}
+  .adpick p.sub{margin:4px 0 14px;font-size:15px;color:var(--sub);word-break:keep-all}
+  .adpick .grid{min-height:300px}
   .lead{font-size:16px;line-height:1.6;color:var(--sub);margin:8px 0 0;max-width:72ch;word-break:keep-all}
   /* 쿠팡·알리 전환: 화면 폭을 나눠 갖는 큰 탭. 고른 쪽은 파란 글자와 굵은 밑줄 */
   .malls nav{display:flex}
@@ -615,6 +619,43 @@ function buildCategories(cards) {
 
 let VIEW = { shown: [], all: [], total: 0 };
 
+/* ---------- 광고로 들어온 사람에게만: 그 광고에 나온 상품을 맨 위에 ----------
+   주소의 utm_source=meta + utm_campaign 이름으로 고른다. 가격은 광고에 적힌 값이 아니라 지금 기록된 값. */
+const AD_PICKS = {
+  test1: ['cp-6202345577', 'cp-8395153130', 'cp-7548941405', 'cp-8387858411'],   // 감자, 방한 마스크, 깐마늘, 강아지 간식 (영상에 나오는 순서)
+};
+const AD_IDS = (() => {
+  const q = new URLSearchParams(location.search), k = q.get('utm_campaign');
+  return CONFIG.MALL === '쿠팡' && q.get('utm_source') === 'meta' && Object.hasOwn(AD_PICKS, k) ? AD_PICKS[k] : [];
+})();
+let adFiles = null;
+function adBox() {
+  if (!AD_IDS.length) return;
+  document.querySelector('main').insertAdjacentHTML('afterbegin',
+    '<section class="wrap adpick" id="adPick"><h2>광고에서 본 상품</h2><p class="sub">지금 가격이에요. 누르면 가격 기록이 나와요.</p><div class="grid"></div></section>');
+  adFiles = Promise.all(AD_IDS.map(id => fetch(`data/p/${id}.json`, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).catch(() => null)));
+}
+async function fillAd() {        // 목록을 그릴 때 ENTRIES가 새로 만들어지므로 그 뒤에도 한 번 더 부른다
+  const box = $('adPick');
+  if (!box) return;
+  const list = (await adFiles).map(raw => {
+    const o = raw && (raw.offers || []).find(o => o.is_fresh && o.base_price > 0 && ownLink(o.aff_url));
+    if (!o) return null;
+    const id = String(raw.id);
+    if (!ENTRIES.has(id)) {
+      const c = comparableView(raw, o), cat = CAT_ALIAS[raw.category] || raw.category || '기타';
+      let d = judgeCandidate(c, o.base_price);
+      if (d && looksLikePackChange({ c, o, d, cat })) d = null;
+      ENTRIES.set(id, { c, o, d, cat });
+    }
+    PAGES.add(id);
+    return ENTRIES.get(id);
+  }).filter(Boolean);
+  if (!list.length) { box.remove(); return; }
+  const grid = box.querySelector('.grid');
+  if (!grid.childElementCount) grid.innerHTML = list.map(e => cardHtml(e, false).replace('data-slot="card"', 'data-slot="ad"').replace('loading="lazy"', '')).join('');
+}
+
 /* ---------- 카테고리 = 이 화면 안의 목록: 오늘 내린 상품 먼저, 그다음 안 내린 상품까지 전부 ----------
    안 내린 상품은 사이트를 만들 때 나눠 둔 파일(data/c/<카테고리>-<번호>.json)을 누를 때 이어서 불러온다. */
 const CAT = (() => { try { return JSON.parse(document.getElementById('catData').textContent); } catch (e) { return { part: 48, cats: [] }; } })();
@@ -803,6 +844,7 @@ async function load() {
   const last = cards.map(c => c.last_checked).filter(Boolean).sort().pop();
   document.getElementById('updated').textContent = last ? `마지막 확인 ${ago(last)}` : '기록 없음';
   render(cards);
+  fillAd();
 }
 
 /* ---------- 시연용 가상 데이터 (?demo 일 때만) ---------- */
@@ -835,6 +877,7 @@ function demoData() {
   return out;
 }
 
+adBox(); fillAd();
 load();
 </script>
 </body>
