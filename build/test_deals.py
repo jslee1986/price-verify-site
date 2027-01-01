@@ -102,6 +102,13 @@ class Sale(unittest.TestCase):
         self.assertIsNone(deals.sale_state(ev[:1], "2027-01-20"))                  # 끝난 날을 놓쳤으면 세일이라고 하지 않는다
         self.assertIsNone(deals.sale_state(ev, "2027-02-10"))                      # 너무 오래전
 
+    def test_some_rises_do_not_end_a_sale(self):
+        """세일 중 다른 상품 몇 개가 오른 날 (2027-01-02). 세일로 내린 상품이 그대로면 아직 세일 중이다."""
+        ev = deals.crowd_days(self.crowd((160, [100, 80, 80]), (8, [100, 80, 100]), (40, [50, 50, 60]), (192, [50] * 3)))
+        self.assertEqual([x["way"] for x in ev], ["down"])
+        ev = deals.crowd_days(self.crowd((100, [100, 80, 100]), (60, [100, 80, 80]), (240, [50] * 3)))
+        self.assertEqual([x["way"] for x in ev], ["down", "up"])
+
     def test_next_sale_is_the_first_of_a_month(self):
         d = deals.day_of
         self.assertEqual([deals.next_sale(d(x)) for x in ("2026-12-27", "2027-01-08", "2027-01-31", "2027-11-30")],
@@ -215,7 +222,8 @@ class Pages(unittest.TestCase):
         ali_st, _ = self.build(self.after_sale(self.cards()))
         self.assertFalse(ali_st["sale"]["on"])
         self.assertEqual(set(ali_st["sale"]["n"]), {"same"})
-        self.assertIn("다음 알리 세일은", self.page("ali/index.html"))
+        early = b.datetime.now(b.KST).day <= 7                                       # 월초 며칠은 다음 세일을 말하지 않는다 (deals.next_sale)
+        (self.assertNotIn if early else self.assertIn)("다음 알리 세일은", self.page("ali/index.html"))
         self.assertNotIn("다음 알리 세일은", self.page("index.html"))
         same = next(c for c in json.loads(self.page("ali/data/c/electronics-1.json")) if c.get("sale"))
         page = html.unescape(self.page(f"ali/p/{same['id']}.html"))
