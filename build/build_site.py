@@ -617,6 +617,12 @@ def install_box() -> str:
             '<button type="button" data-install>홈 화면에 추가</button></aside>')
 
 
+def push_box() -> str:
+    """찜 가격 알림 칸. 알림이 되는 브라우저에서만 build/share.js가 글을 채워 보이게 한다."""
+    return ('<aside class="app-box" data-push-box hidden><p><b></b><span></span></p>'
+            '<button type="button" data-push="on">알림 받기</button></aside>')
+
+
 def share_text(c: dict, o: dict, d: dict | None, tax: dict | None, old: bool) -> tuple[str, str]:
     """공유할 때 같이 가는 (이름, 문구). 가격은 바뀌므로 확인한 날짜를 꼭 붙인다. index.html의 shareText와 같은 규칙."""
     name = " ".join((c.get("nm") or c.get("title") or "").split())
@@ -942,7 +948,9 @@ PRIVACY = """<h1>개인정보 처리방침</h1>
 <h2>광고 효과 측정</h2>
 <p>인스타그램과 페이스북 광고의 효과를 보기 위해 메타 픽셀을 사용합니다. 메타 픽셀은 쿠키를 이용해 방문한 페이지 주소, 구매 버튼과 카톡 버튼과 찜 버튼을 눌렀는지, 구매 버튼을 누른 상품의 번호, 브라우저와 접속 정보(IP 주소 등)를 메타(Meta Platforms, Inc.)로 보내며, 메타는 이를 광고 측정과 맞춤 광고에 쓸 수 있습니다. 찜 페이지에서는 사용하지 않습니다. 브라우저 설정에서 쿠키를 거부하거나, 인스타그램·페이스북의 광고 설정에서 광고주가 보낸 활동 정보를 쓰지 않게 할 수 있습니다.</p>
 <h2>찜한 상품</h2>
-<p>찜한 상품의 번호, 이름, 담은 날과 담은 가격은 쓰고 있는 기기의 브라우저에만 저장되며 이 사이트의 서버로 보내지 않습니다. 하트를 다시 누르거나 브라우저의 사이트 데이터를 지우면 없어집니다.</p>
+<p>찜한 상품의 번호, 이름, 담은 날과 담은 가격은 쓰고 있는 기기의 브라우저에만 저장되며 가격 알림을 켜지 않으면 밖으로 보내지 않습니다. 하트를 다시 누르거나 브라우저의 사이트 데이터를 지우면 없어집니다.</p>
+<h2>찜한 상품 가격 알림</h2>
+<p>찜 페이지에서 '알림 받기'를 누르고 브라우저에서 허용한 경우에만 사용합니다. 알림을 보내기 위해 브라우저가 만든 알림 주소와 암호화 키, 찜한 상품의 번호, 담은 날과 담은 가격, 마지막으로 알린 날과 가격을 데이터 보관 서비스인 Supabase에 저장합니다. 이름, 전화번호, 이메일은 받지 않습니다. 알림은 구글, 애플, 모질라, 마이크로소프트처럼 쓰고 있는 브라우저의 알림 서버를 거쳐 도착합니다. '알림 끄기'를 누르면 저장한 내용을 바로 지우며, 1년 동안 사이트에 오지 않으면 자동으로 지웁니다.</p>
 <h2>제휴 링크</h2>
 <p>'쿠팡에서 보기' 버튼은 쿠팡 파트너스 링크입니다. 링크를 누른 뒤 쿠팡에서 일어나는 일은 쿠팡의 개인정보 처리방침을 따르며, 이 사이트는 구매 정보를 받지 않습니다.</p>
 <h2>카톡방</h2>
@@ -1038,7 +1046,7 @@ def build(cards_raw: list[dict], archive: dict, site: str, out: Path, ali_archiv
         shutil.rmtree(out)
     out.mkdir(parents=True)
     (out / "assets").mkdir()
-    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-mask.png", OG_CARD, INDEXNOW_KEY + ".txt"):
+    for name in (".nojekyll", "README.md", "favicon.ico", "apple-touch-icon.png", "manifest.webmanifest", "sw.js", "icon-192.png", "icon-512.png", "icon-mask.png", OG_CARD, INDEXNOW_KEY + ".txt"):
         if (ROOT / name).exists():
             shutil.copy2(ROOT / name, out / name)
     for name in ("page.css", "share.js", "jjim.js", "pixel.js"):
@@ -1104,7 +1112,8 @@ def jjim_page(site: str, updated: str) -> str:
 <div class="jact" id="jact"></div>
 <div class="jlist" id="jlist"></div>
 <noscript><p>찜한 상품을 보려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
-<p class="small">찜은 지금 쓰는 휴대폰이나 컴퓨터의 이 브라우저에만 저장돼요. 다른 곳에서 보려면 '찜 목록 보내기'로 링크를 보내세요.</p>
+{push_box()}
+<p class="small">찜은 지금 쓰는 휴대폰이나 컴퓨터의 이 브라우저에서만 보여요. 다른 곳에서 보려면 '찜 목록 보내기'로 링크를 보내세요.</p>
 <template id="heart">{HEART}</template>
 {install_box()}
 {kakao_box('jjim')}

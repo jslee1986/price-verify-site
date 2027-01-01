@@ -1,4 +1,4 @@
-/* 찜: 상품 번호와 담은 날·담은 가격을 이 브라우저(localStorage)에만 저장한다. 서버로 보내지 않는다.
+/* 찜: 상품 번호와 담은 날·담은 가격을 이 브라우저(localStorage)에 저장한다. 가격 알림을 켠 사람 것만 서버로 보낸다 (아래 알림 부분).
    찜 페이지(build/jjim.js)가 읽어 그사이 얼마 내렸는지 보여 준다. { 번호: { p: 담은 가격, d: 담은 날, t: 이름, i: 사진 } } */
 (function () {
   var KEY = 'jjim', MAX = 50, mem = {}, timer, got = {};
@@ -10,6 +10,7 @@
   function put(o) {
     mem = o;
     try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { return false; }
+    window.dispatchEvent(new Event('jjim-change'));
     return true;
   }
   function today() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }
@@ -86,9 +87,97 @@
     track('add_to_wishlist', id);
     if (!r.kept) { toast('이 브라우저는 저장을 막아 두어서 창을 닫으면 찜이 사라져요'); return; }
     toast('찜했어요. 다음에 오면 얼마 내렸는지 보여드려요', '보기', ROOT + 'jjim/');
+    window.Jjim.offer();                       // 알림을 켤 수 있는 브라우저면 알림을 권하는 말로 바뀐다
   });
   window.addEventListener('storage', function (ev) { if (ev.key === KEY) paint(); });
-  window.Jjim = { all: all, add: add, toast: toast, now: now, drop: drop, dir: dir, page: page };
+  window.Jjim = { all: all, add: add, toast: toast, now: now, drop: drop, dir: dir, page: page, offer: function () {} };
+  paint();
+})();
+
+/* 찜한 상품 가격 알림(웹 푸시). 켠 사람의 알림 주소와 찜 목록(번호·담은 가격·담은 날)만 저장소에 보낸다.
+   저장 함수는 비공개 저장소의 supabase/push_alerts.sql, 보내기는 collector/push_alerts.py.
+   서명 키가 아직 없거나(기능이 꺼져 있음) 인스타·카톡 속 브라우저처럼 알림이 안 되는 곳에서는 아무것도 보이지 않는다. */
+(function () {
+  var API = 'https://xccmyduakzegsgmtpxxv.supabase.co/rest/v1/rpc/', PUB = 'sb_publishable_DhgadnU8liNy7y9DjsP62A_UOoU_UP1';      // index.html에도 있는 공개 키
+  var J = window.Jjim, can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window, key, wait, busy = false;
+  if (!can) return;
+  function flag(v) { try { if (v === undefined) return localStorage.getItem('push'); if (v) localStorage.setItem('push', v); else localStorage.removeItem('push'); } catch (e) {} return null; }
+  function track(name) { try { gtag('event', name); } catch (e) {} }
+  function rpc(name, body) {
+    return fetch(API + name, { method: 'POST', headers: { apikey: PUB, 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { if (!r.ok) throw new Error(name + ' ' + r.status); return r.json(); });
+  }
+  function getKey() {                           // 서명용 공개 키. 없으면 null
+    return key = key || rpc('push_key').then(function (k) { return /^[\w-]{87}$/.test(k || '') ? k : null; }).catch(function () { key = null; return null; });
+  }
+  function bytes(k) {
+    return Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); });
+  }
+  function current() {
+    return navigator.serviceWorker.getRegistration('/').then(function (r) { return r ? r.pushManager.getSubscription() : null; });
+  }
+  function save(sub) {
+    var k = sub.toJSON(), o = J.all();
+    return rpc('push_save', { p_endpoint: k.endpoint, p_p256dh: k.keys.p256dh, p_auth: k.keys.auth, p_items: Object.keys(o).slice(0, 50).map(function (id) { return { id: id, p: o[id].p, d: o[id].d }; }) })
+      .then(function (ok) { if (ok !== true) throw new Error('push_save'); flag(new Date().toISOString().slice(0, 10)); });
+  }
+  function paint() {                            // 찜 페이지의 알림 칸
+    var box = document.querySelector('[data-push-box]');
+    if (!box) return;
+    getKey().then(function (k) {
+      if (!k) return;
+      var on = !!flag() && Notification.permission === 'granted', no = Notification.permission === 'denied', b = box.querySelector('button');
+      box.querySelector('b').textContent = on ? '가격 알림이 켜져 있어요' : '가격이 내리면 알려드려요';
+      box.querySelector('span').textContent = no ? '이 브라우저에서 알림이 막혀 있어요. 브라우저의 사이트 설정에서 pricedrop.kr 알림을 허용해 주세요.'
+        : on ? '찜한 상품이 내리면 하루 한 번까지, 낮에만 보내요.' : '찜한 상품이 3% 넘게 내리면 이 브라우저로 알림을 보내요. 하루 한 번까지, 낮에만 보내요. 켜면 찜 목록이 알림을 보내는 데만 쓰려고 저장되고, 끄면 바로 지워져요.';
+      b.textContent = on ? '알림 끄기' : '알림 받기'; b.dataset.push = on ? 'off' : 'on'; b.hidden = no; b.classList.toggle('off', on);
+      box.hidden = false;
+    });
+  }
+  async function turnOn() {
+    if (busy) return;
+    busy = true;
+    try {
+      var perm = await Notification.requestPermission();      // 누른 바로 그때 물어봐야 창이 뜬다
+      if (perm !== 'granted') { J.toast(perm === 'denied' ? '알림이 막혀 있어요. 브라우저의 사이트 설정에서 허용할 수 있어요' : '알림을 켜지 않았어요'); track('push_refused'); return; }
+      var k = await getKey();
+      if (!k) throw new Error('key');
+      await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+      var reg = await navigator.serviceWorker.ready;
+      var sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(k) });
+      await save(sub);
+      J.toast('알림을 켰어요. 찜한 상품이 내리면 알려드릴게요'); track('push_on');
+    } catch (e) { J.toast('알림을 켜지 못했어요. 잠시 뒤 다시 눌러 주세요'); }
+    finally { busy = false; paint(); }
+  }
+  async function turnOff() {
+    if (busy) return;
+    busy = true;
+    try {
+      var sub = await current();
+      if (sub) { await rpc('push_remove', { p_endpoint: sub.endpoint, p_auth: sub.toJSON().keys.auth }); await sub.unsubscribe(); }
+      flag(''); J.toast('알림을 껐어요. 찜은 그대로 있어요'); track('push_off');
+    } catch (e) { J.toast('알림을 끄지 못했어요. 잠시 뒤 다시 눌러 주세요'); }
+    finally { busy = false; paint(); }
+  }
+  // 켜 둔 사람의 찜이 바뀌면 목록을 다시 보낸다. 하루 한 번은 바뀌지 않아도 보내서 아직 쓰는 사람인지 안다
+  function sync() {
+    if (!flag() || busy) return;
+    current().then(function (sub) {
+      if (!sub || Notification.permission !== 'granted') { flag(''); paint(); return; }      // 브라우저 설정에서 끈 것
+      return save(sub);
+    }).catch(function () {});
+  }
+  J.offer = function () {
+    if (flag() || Notification.permission !== 'default') return;
+    getKey().then(function (k) { if (k) J.toast('찜했어요. 가격이 내리면 알려드릴까요?', '알림 받기', turnOn); });
+  };
+  window.addEventListener('jjim-change', function () { clearTimeout(wait); wait = setTimeout(sync, 1500); });
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-push]');
+    if (b) (b.dataset.push === 'off' ? turnOff : turnOn)();
+  });
+  if (flag() && flag() !== new Date().toISOString().slice(0, 10)) sync();
   paint();
 })();
 
