@@ -18,6 +18,7 @@ from datetime import date, timedelta
 
 MOVE = 0.03        # 이만큼은 움직여야 '값이 달라졌다'고 본다
 CROWD = 0.08       # 하루 사이 이 비율 넘는 상품이 같은 쪽으로 움직이면 세일이 시작했거나 끝난 날
+BACK = 0.3         # 세일 첫날 내린 상품 가운데 이만큼은 다시 올라야 세일이 끝난 것이다
 MIN_ITEMS = 300    # 전날과 비교할 상품이 이보다 적은 날은 판단하지 않는다
 LONGEST = 20       # 세일이 이보다 길게 이어지면 끝난 날을 놓친 것으로 보고 세일 얘기를 하지 않는다
 RECENT = 28        # 이보다 오래전에 끝난 세일과는 비교하지 않는다 (기록은 30일치)
@@ -98,14 +99,22 @@ def crowd_days(sparks: list) -> list[dict]:
         for p in spark or []:
             if p.get("d") and (p.get("p") or 0) > 0:
                 by.setdefault(p["d"], {})[i] = (p["p"], p.get("v"))
-    days, out = sorted(by), []
+    days, out, fell = sorted(by), [], set()       # fell = 지금 세일 첫날 내린 상품
     for a, b in zip(days, days[1:]):
-        r = [by[b][i][0] / by[a][i][0] for i in by[b] if i in by[a] and by[a][i][1] == by[b][i][1]]     # 같은 옵션끼리만
+        rate = {i: by[b][i][0] / by[a][i][0] for i in by[b] if i in by[a] and by[a][i][1] == by[b][i][1]}     # 같은 옵션끼리만
+        r = list(rate.values())
         if len(r) < MIN_ITEMS:
             continue
         up, down = sum(x >= 1 + MOVE for x in r), sum(x <= 1 - MOVE for x in r)
         n = max(up, down)
         if n > len(r) * CROWD:
+            # 세일 중에도 몇몇 상품은 값이 오른다. 2027-01-02에 8.05%가 올라 세일이 끝났다고 잘못 적었는데,
+            # 세일로 내린 상품은 875개 중 41개만 오른 날이었다
+            if up >= down and fell:
+                seen = [rate[i] for i in fell if i in rate]
+                if sum(x >= 1 + MOVE for x in seen) < len(seen) * BACK:
+                    continue
+            fell = set() if up >= down else {i for i, x in rate.items() if x <= 1 - MOVE}
             out.append({"d": b, "way": "up" if up >= down else "down", "n": n, "of": len(r), "prev": a})
     return out
 
