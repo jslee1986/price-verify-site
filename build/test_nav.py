@@ -316,6 +316,17 @@ class Nav(unittest.TestCase):
         self.assertIn(b.e(b.ALI.disclose), j)
         self.assertNotIn("/jjim/", self.page("sitemap.xml"))
 
+    def test_price_alert_files(self):
+        """찜 가격 알림: 서비스 워커가 사이트 맨 위에 있고, 페이지를 가로채지 않으며, 개인정보 안내가 있다."""
+        sw = self.page("sw.js")
+        self.assertNotIn("'fetch'", sw)
+        self.assertIn("if (!u) return null;", sw)                                    # 주소가 없는 알림은 찜 페이지로
+        j = self.page("jjim/index.html")
+        self.assertRegex(j, r'<aside class="app-box" data-push-box hidden>')
+        self.assertIn("가격 알림", self.page("privacy.html"))
+        self.assertNotIn("서버로 보내지 않습니다", self.page("privacy.html") + self.page("index.html"))
+        self.assertIn("/rpc/", self.page("assets/share.js"))
+
     def test_share_text(self):
         c = card("cp-1", "아주  긴 이름 " * 12, "식품", 9000)
         o = c["offers"][0]
