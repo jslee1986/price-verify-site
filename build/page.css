@@ -46,6 +46,7 @@ h2 span,.jump span{color:var(--mute);font-weight:500;margin-left:3px}
 .cpn .after{margin:4px 0 2px;font-size:15px;font-weight:600}
 .cpn .after b{font-size:21px;letter-spacing:-.02em}
 .cpn .how{margin:0;font-size:13.5px;line-height:1.55;word-break:keep-all}
+.cpn .pay{margin:8px 0 0;padding:7px 10px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:14px;line-height:1.45;word-break:keep-all}
 .cpy{flex:0 0 auto;min-width:68px;min-height:36px;background:var(--card);color:var(--good);border:1.5px solid var(--good);border-radius:8px;padding:4px 12px;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
 .cpy.ok{background:var(--good);color:#fff}
 .cmp{background:#f3f4f6;color:var(--sub);border-radius:10px;padding:10px 13px;font-size:13.5px;line-height:1.55;word-break:keep-all}

@@ -77,7 +77,8 @@ def site_code_of(book: dict | None, price) -> dict | None:
     s = max(fit, key=lambda x: x["off"])
     return {"c": s["c"], "p": round(price) - s["off"], "off": s["off"], "end": s["end"], "ok": s["ok"], "all": 1,
             "t": f"아무 상품에나 쓰는 알리 할인코드입니다. 결제 화면의 '프로모션 코드' 칸에 넣으세요. {ko(s['ok'])}에 되는 코드임을 확인했고 {ko(s['end'])}까지입니다. "
-                 "행사에서 빠진 상품이거나 수량이 떨어지면 안 될 수 있습니다."}
+                 + (f"코드를 넣고 {s['pay']}분 안에 결제해야 합니다. " if s.get("pay") else "")
+                 + "행사에서 빠진 상품이거나 수량이 떨어지면 안 될 수 있습니다."}
 
 
 def about(n) -> str:
@@ -170,6 +171,48 @@ def sale_of(spark: list, cur, st: dict | None) -> dict | None:
     if abs(cur - ref) < 1:
         return {"s": "same", "p": ref, "h": "지난 세일 때와 같은 값", "t": tail.replace("때는", "때도")}
     return {"s": "same", "p": ref, "h": "지난 세일 때와 거의 같은 값", "t": tail}
+
+
+# ---------------------------------------------------------------- 표시 할인과 실제로 내린 값 비교
+BIG = 50           # 알리 화면에 이만큼(%) 넘게 할인한다고 나오는 상품만 모은다
+FEW = 100          # 그런 상품이 이보다 적으면 비교를 내지 않는다
+PICK = 3           # 예로 보여 줄 상품 수 (거의 그대로인 것, 진짜 내린 것 각각)
+
+
+def before_sale(spark: list, st: dict | None) -> float | None:
+    """세일 시작 전 마지막으로 기록한 값. spark는 지금과 같은 옵션의 기록만."""
+    if not st or not st.get("on"):
+        return None
+    pts = [p for p in spark or [] if (p.get("p") or 0) > 0 and p["d"] < st["start"]]
+    return pts[-1]["p"] if pts and (day_of(st["start"]) - day_of(pts[-1]["d"])).days <= 10 else None
+
+
+def compare(rows: list[dict], st: dict | None) -> dict | None:
+    """세일 중일 때, 알리가 BIG% 넘게 할인한다고 표시한 상품이 세일 시작 전보다 실제로 내렸는지 센다.
+    rows: {"lp": 판매자가 적은 정가, "now": 지금 값, "spark": 같은 옵션 기록, "sure": 예로 보여 줘도 되는 상품인지, "brand", ...} 많이 찾는 상품부터.
+    {"n": 표시 할인이 큰 상품 수, "few": 그중 3%도 내리지 않은 수, "flat": [거의 그대로인 예], "cut": [진짜 내린 예]}"""
+    big = []
+    for r in rows:
+        ref = before_sale(r["spark"], st)
+        if ref and r["now"] and r["lp"] and (r["lp"] - r["now"]) * 100 >= r["lp"] * BIG:
+            big.append(dict(r, ref=ref, shown=round((r["lp"] - r["now"]) * 100 / r["lp"]), real=(ref - r["now"]) * 100 / ref))
+    if len(big) < FEW:
+        return None
+
+    def usual(r) -> bool:      # 세일 바로 전에만 잠깐 올랐던 값과 견주면 실제보다 많이 내린 것처럼 보인다
+        was = sorted(p["p"] for p in r["spark"] if (p.get("p") or 0) > 0 and p["d"] < st["start"])
+        return len(was) >= 3 and r["ref"] <= was[len(was) // 2] * (1 + MOVE)
+
+    def pick(fits) -> list:
+        out, seen = [], set()
+        for r in big:
+            if len(out) < PICK and r["sure"] and r.get("brand") and r["brand"] not in seen and usual(r) and fits(r):
+                seen.add(r["brand"])
+                out.append(r)
+        return out
+
+    return {"n": len(big), "few": sum(r["real"] < MOVE * 100 for r in big),
+            "flat": pick(lambda r: 0 <= r["real"] < 0.5), "cut": pick(lambda r: r["real"] >= 15)}
 
 
 # ---------------------------------------------------------------- 화면 문구

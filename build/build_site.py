@@ -1150,6 +1150,41 @@ def hub_summary(entries: list, by_cat: dict, state: dict | None = None) -> str:
     return f'<p class="summary">{text}{f"<span>{line}</span>" if line else ""}</p>'
 
 
+def sale_compare(entries: list, state: dict | None) -> str:
+    """알리 첫 화면: 표시 할인이 큰 상품이 세일 전보다 진짜 내렸는지 비교한 박스. 접어 두고 누르면 펼친다. 세일 중에만 나온다."""
+    if CUR is not ALI:
+        return ""
+    rows = [{"id": str(c["id"]), "nm": c.get("nm"), "brand": c.get("brand"), "lp": c.get("list_price"), "now": o.get("base_price"),
+             "spark": c.get("spark"), "sure": bool(c.get("nm")) and not dubious(c), "vol": c.get("volume") or 0, "buy": o.get("aff_url")}
+            for _pid, c, o, _d, stale in entries if not stale and not c.get("aged")]
+    rows.sort(key=lambda r: (-names.searches(r["nm"]), -r["vol"], r["id"]))
+    got = deals.compare(rows, state)
+    if not got:
+        return ""
+    n, few = got["n"], got["few"]
+    pct = round(few * 100 / n)
+
+    def li(r: dict, buy: bool) -> str:
+        real = f'실제 <b class="pct">-{round(r["real"])}%</b>' if buy else "실제 <b>거의 그대로</b>"
+        go = (f'<a class="go" href="{e(safe_url(r["buy"]))}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-mall="{e(CUR.name)}" '
+              f'data-pid="{e(r["id"])}" data-slot="compare" aria-label="{e(r["nm"])} 알리에서 보기">알리에서 보기</a>' if buy else "")
+        return (f'<li><a class="n" href="p/{page_id(r["id"])}.html">{e(r["nm"])}</a><span class="v">알리 표시 -{r["shown"]}%, {real}</span>'
+                f'<span class="w">세일 전 {won(r["ref"])} → 지금 {won(r["now"])}</span>{go}</li>')
+
+    def part(title: str, items: list, buy: bool) -> str:
+        return f'<h3>{title}</h3><ul>{"".join(li(r, buy) for r in items)}</ul>' if items else ""
+
+    return (f'<details class="scmp" id="sale"><summary><b>알리 {deals.BIG}% 넘는 할인, 세일 전보다 진짜 내렸을까?</b>'
+            f'<span>{n:,}개 가운데 {few:,}개는 3%도 내리지 않았습니다</span></summary>'
+            f'<div class="bar" role="img" aria-label="3%도 안 내림 {pct}%, 3% 이상 내림 {100 - pct}%"><i style="width:{pct}%"></i></div>'
+            f'<p class="leg"><span>3%도 안 내림 {pct}%</span><span>3% 이상 내림 {100 - pct}%</span></p>'
+            + part("진짜 내린 상품", got["cut"], True) + part("표시만 큰 상품", got["flat"], False)
+            + f'<p class="src">알리 화면의 할인율은 판매자가 적은 정가가 기준입니다. 여기서는 {deals.ko(state["start"])} 세일이 시작하기 전에 이 사이트가 마지막으로 기록한 값과, '
+              f'같은 옵션끼리 비교했습니다. 쿠폰과 할인코드는 넣지 않았습니다.</p>'
+              f'<button class="share" type="button" data-share="?s#sale" data-id="sale" data-slot="compare" data-label="이 비교 공유하기" '
+              f'data-title="알리 세일 비교" data-text="알리 {deals.BIG}% 넘는 할인 {n:,}개를 세일 전 값과 비교했더니 {few:,}개는 3%도 안 내렸어요"><span>이 비교 공유하기</span></button></details>')
+
+
 def hub_tabs(cats: list) -> str:
     """첫 화면 카테고리 탭. 화면에서는 누르면 그 자리에서 목록이 바뀌고, 링크는 검색엔진과 새 탭 열기용으로 카테고리 페이지에 이어 둔다."""
     return '<a class="tab" role="tab" href="./" data-tab="" aria-selected="true">전체</a>' + "".join(
@@ -1295,7 +1330,7 @@ def hub_page(entries: list, by_cat: dict, nav: bool, root: str, url: str, site: 
     """구역 첫 화면: index.html 틀에 구역 설정·요약·몰 이동·카테고리 탭·(알리) 할인코드 박스를 넣는다."""
     s = (ROOT / "index.html").read_text(encoding="utf-8")
     s = s.replace("<!--SECTION_NAV-->", section_nav(CUR.key, root) if nav else "").replace("<!--KAKAO_TOP-->", kakao_link("top") if nav else "")
-    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state)).replace("<!--KAKAO_BOX-->", kakao_box("list") + install_box() + hub_guide(entries, by_cat))
+    s = s.replace("<!--HUB_SUMMARY-->", hub_summary(entries, by_cat, state) + sale_compare(entries, state)).replace("<!--KAKAO_BOX-->", kakao_box("list") + install_box() + hub_guide(entries, by_cat))
     s = hub_first(s, by_cat, newest_check(o for _pid, _c, o, _d, stale in entries if not stale))
     picks = code_picks(coded)
     s = s.replace("<!--CODE_BOX-->", code_box(picks, len(coded))).replace('<div class="wrap intro">', f'<div class="wrap intro{" two" if picks else ""}">')

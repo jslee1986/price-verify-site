@@ -210,6 +210,27 @@
   .v-mid{background:#eef0f3;color:var(--sub)}
   .optnote{font-size:12.5px;color:var(--warn);background:var(--warn-soft);border-radius:8px;padding:7px 10px}
   /* 목록 아래: 오늘 내린 상품 이름 목록(접어 둠)과 가격 추적 설명 */
+  .scmp{background:var(--soft);border-radius:14px;margin:14px 0 0;padding:0 16px;max-width:72ch;word-break:keep-all}
+  .scmp summary{padding:14px 0;cursor:pointer;list-style:none;position:relative;padding-right:28px}
+  .scmp summary::-webkit-details-marker{display:none}
+  .scmp summary::after{content:"";position:absolute;right:4px;top:22px;width:9px;height:9px;border:solid var(--mute);border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .scmp[open] summary::after{transform:rotate(225deg);top:26px}
+  .scmp summary b{display:block;font-size:16.5px;line-height:1.4;letter-spacing:-.02em}
+  .scmp summary span{display:block;font-size:14.5px;color:var(--sub);margin-top:2px}
+  .scmp .bar{height:22px;border-radius:7px;overflow:hidden;background:var(--down)}
+  .scmp .bar i{display:block;height:100%;background:#aab1bd;border-right:2px solid var(--soft)}
+  .scmp .leg{display:flex;justify-content:space-between;gap:10px;margin:5px 0 0;font-size:13.5px;color:var(--sub)}
+  .scmp h3{font-size:15.5px;margin:18px 0 2px}
+  .scmp ul{list-style:none;margin:0;padding:0}
+  .scmp li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .scmp li>*{grid-column:1}
+  .scmp .n{font-size:15px;font-weight:700;line-height:1.4;text-decoration:none;overflow-wrap:anywhere}
+  .scmp .v{font-size:14.5px}
+  .scmp .v .pct{font-size:inherit}
+  .scmp .w{font-size:13.5px;color:var(--mute)}
+  .scmp .go{grid-column:2;grid-row:1/span 3;background:var(--ink);color:#fff;font-size:14px;font-weight:700;text-decoration:none;border-radius:9px;padding:10px 12px;white-space:nowrap}
+  .scmp .src{font-size:13px;line-height:1.55;color:var(--mute);margin:12px 0}
+  .scmp .share{min-height:42px;margin:0 0 16px}
   .names{background:var(--soft);border-radius:14px;margin-top:22px;padding:0 18px}
   .names summary{padding:15px 0;font-size:16px;font-weight:700;cursor:pointer}
   .names ul{list-style:none;margin:0;padding:0 0 10px;columns:2;column-gap:28px}

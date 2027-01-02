@@ -228,6 +228,9 @@
     btn.timer = setTimeout(function () { label.textContent = name; btn.classList.remove('ok'); }, 1800);
     return ok;
   }
+  // 공유한 주소(#sale)로 들어오면 접어 둔 세일 비교를 펼쳐서 보여 준다
+  var cmp = document.getElementById('sale');
+  if (cmp && location.hash === '#sale') { cmp.open = true; cmp.scrollIntoView(); }
   document.addEventListener('click', async function (ev) {
     var code = ev.target.closest('[data-copy]');
     if (code) {
