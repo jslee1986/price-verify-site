@@ -49,7 +49,7 @@ class Pay(unittest.TestCase):
     SITE = {"c": "GONS04", "need": 50000, "off": 6000, "end": "2027-01-07", "ok": "2027-01-01"}
 
     def test_minutes(self):
-        book = codes.read({"site": [dict(self.SITE, pay=15), dict(self.SITE, c="KRNY09", need=100000, pay="30")]}, "2027-01-02")
+        book = codes.read({"site": [dict(self.SITE, pay=15), dict(self.SITE, c="KRNY09", need=100000, off=11500, pay="30")]}, "2027-01-02")
         self.assertEqual([s.get("pay") for s in book["site"]], [15, None])
         html = codes.site_list(book["site"], "https://s.click.aliexpress.com/x")
         self.assertEqual(html.count("15분 안에"), 1)
