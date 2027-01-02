@@ -70,6 +70,7 @@
   @media (min-width:960px){
     .intro.two{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0 24px}
     .codes:not([hidden]){display:flex;flex-direction:column;gap:9px;background:var(--good-soft);border-radius:14px;padding:12px}
+    .intro.two:has(.scmp[open]) .codes{align-self:start}
     .codes .ch{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 2px}
     .codes h2{margin:0;font-size:15.5px;line-height:1.4;letter-spacing:-.02em}
     .codes .ch a{font-size:13px;font-weight:700;color:var(--good);white-space:nowrap;text-underline-offset:3px}
@@ -217,9 +218,14 @@
   .scmp[open] summary::after{transform:rotate(225deg);top:26px}
   .scmp summary b{display:block;font-size:16.5px;line-height:1.4;letter-spacing:-.02em}
   .scmp summary span{display:block;font-size:14.5px;color:var(--sub);margin-top:2px}
-  .scmp .bar{height:22px;border-radius:7px;overflow:hidden;background:var(--down)}
-  .scmp .bar i{display:block;height:100%;background:#aab1bd;border-right:2px solid var(--soft)}
-  .scmp .leg{display:flex;justify-content:space-between;gap:10px;margin:5px 0 0;font-size:13.5px;color:var(--sub)}
+  .scmp .bar{height:22px;border-radius:7px;overflow:hidden;display:flex;gap:2px}
+  .scmp .bar i{display:block;height:100%;background:#aab1bd}
+  .scmp .bar i:nth-child(2){background:#86a3ec}
+  .scmp .bar i:nth-child(3){background:var(--down)}
+  .scmp .leg span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;background:#aab1bd;margin-right:5px}
+  .scmp .leg span:nth-child(2)::before{background:#86a3ec}
+  .scmp .leg span:nth-child(3)::before{background:var(--down)}
+  .scmp .leg{display:flex;flex-wrap:wrap;gap:2px 14px;margin:5px 0 0;font-size:13.5px;color:var(--sub)}
   .scmp h3{font-size:15.5px;margin:18px 0 2px}
   .scmp ul{list-style:none;margin:0;padding:0}
   .scmp li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
@@ -228,6 +234,7 @@
   .scmp .v{font-size:14.5px}
   .scmp .v .pct{font-size:inherit}
   .scmp .w{font-size:13.5px;color:var(--mute)}
+  .scmp .w i{font-style:normal;white-space:nowrap}
   .scmp .go{grid-column:2;grid-row:1/span 3;background:var(--ink);color:#fff;font-size:14px;font-weight:700;text-decoration:none;border-radius:9px;padding:10px 12px;white-space:nowrap}
   .scmp .src{font-size:13px;line-height:1.55;color:var(--mute);margin:12px 0}
   .scmp .share{min-height:42px;margin:0 0 16px}

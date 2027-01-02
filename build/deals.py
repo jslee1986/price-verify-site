@@ -174,8 +174,10 @@ def sale_of(spark: list, cur, st: dict | None) -> dict | None:
 
 
 # ---------------------------------------------------------------- 표시 할인과 실제로 내린 값 비교
-BIG = 50           # 알리 화면에 이만큼(%) 넘게 할인한다고 나오는 상품만 모은다
+BIG = 50           # 알리 화면에 이만큼(%) 이상 할인한다고 나오는 상품만 모은다
 FEW = 100          # 그런 상품이 이보다 적으면 비교를 내지 않는다
+REAL = 10          # 이만큼(%) 내려야 '진짜 내린 상품'으로 센다
+ODD = 50           # 이보다 많이 내린 상품은 기록 오류나 구성 변경일 수 있어 예로 들지 않는다
 PICK = 3           # 예로 보여 줄 상품 수 (거의 그대로인 것, 진짜 내린 것 각각)
 
 
@@ -188,14 +190,18 @@ def before_sale(spark: list, st: dict | None) -> float | None:
 
 
 def compare(rows: list[dict], st: dict | None) -> dict | None:
-    """세일 중일 때, 알리가 BIG% 넘게 할인한다고 표시한 상품이 세일 시작 전보다 실제로 내렸는지 센다.
+    """세일 중일 때, 알리가 BIG% 이상 할인한다고 표시한 상품이 세일 시작 전보다 실제로 내렸는지 센다.
     rows: {"lp": 판매자가 적은 정가, "now": 지금 값, "spark": 같은 옵션 기록, "sure": 예로 보여 줘도 되는 상품인지, "brand", ...} 많이 찾는 상품부터.
-    {"n": 표시 할인이 큰 상품 수, "few": 그중 3%도 내리지 않은 수, "flat": [거의 그대로인 예], "cut": [진짜 내린 예]}"""
+    {"n": 표시 할인이 큰 상품 수, "few": 그중 3%도 내리지 않은 수, "many": REAL% 이상 내린 수, "flat": [거의 그대로인 예], "cut": [진짜 내린 예]}"""
     big = []
     for r in rows:
         ref = before_sale(r["spark"], st)
         if ref and r["now"] and r["lp"] and (r["lp"] - r["now"]) * 100 >= r["lp"] * BIG:
-            big.append(dict(r, ref=ref, shown=round((r["lp"] - r["now"]) * 100 / r["lp"]), real=(ref - r["now"]) * 100 / ref))
+            # 기록은 그날 가장 낮은 값이라, 하루에도 오르내리는 지금 값과 바로 견주면 안 내린 상품이 실제보다 많아 보인다
+            # (2027-01-02: 지금 값으로 세면 79%, 그날 가장 낮은 값끼리 세면 58%가 3%도 안 내림). 세는 것은 낮은 값끼리, 예는 지금 값으로 고른다
+            last = r["spark"][-1]
+            low = min(r["now"], last["p"]) if last["d"] >= st["start"] and (last.get("p") or 0) > 0 else r["now"]
+            big.append(dict(r, ref=ref, shown=round((r["lp"] - r["now"]) * 100 / r["lp"]), real=(ref - r["now"]) * 100 / ref, best=(ref - low) * 100 / ref))
     if len(big) < FEW:
         return None
 
@@ -211,8 +217,8 @@ def compare(rows: list[dict], st: dict | None) -> dict | None:
                 out.append(r)
         return out
 
-    return {"n": len(big), "few": sum(r["real"] < MOVE * 100 for r in big),
-            "flat": pick(lambda r: 0 <= r["real"] < 0.5), "cut": pick(lambda r: r["real"] >= 15)}
+    return {"n": len(big), "few": sum(r["best"] < MOVE * 100 for r in big), "many": sum(r["best"] >= REAL for r in big),
+            "flat": pick(lambda r: 0 <= r["real"] <= r["best"] < 0.5), "cut": pick(lambda r: REAL <= r["real"] < ODD)}
 
 
 # ---------------------------------------------------------------- 화면 문구

@@ -21,13 +21,25 @@ class Compare(unittest.TestCase):
 
     def test_counts(self):
         got = deals.compare(self.rows() + [row(900, 90_000, 60_000)], ON)      # 표시 할인 40%는 세지 않는다
-        self.assertEqual((got["n"], got["few"]), (120, 70))
+        self.assertEqual((got["n"], got["few"], got["many"]), (120, 70, 50))
         self.assertEqual((len(got["flat"]), len(got["cut"])), (3, 3))
         self.assertEqual(round(got["cut"][0]["real"]), 25)
 
     def test_edge(self):
         rows = [row(i, 40_000, 38_800) for i in range(60)] + [row(i, 40_000, 38_801) for i in range(60, 120)]
         self.assertEqual(deals.compare(rows, ON)["few"], 60)                   # 딱 3% 내린 것은 '내림'
+
+    def test_too_good(self):
+        rows = self.rows()[:70] + [row(i, 90_000, 40_000) for i in range(70, 120)]
+        got = deals.compare(rows, ON)
+        self.assertEqual((got["many"], got["cut"]), (50, []))                  # 세기는 해도 예로 들지는 않는다
+
+    def test_lowest_of_the_day(self):
+        rows = self.rows()
+        for r in rows[:70]:                     # 아침에 내렸다가 지금은 세일 전 값: 내린 것으로 세고 예로는 들지 않는다
+            r["spark"][-1]["p"] = 30_000
+        got = deals.compare(rows, ON)
+        self.assertEqual((got["few"], got["many"], got["flat"]), (0, 120, []))
 
     def test_says_nothing(self):
         self.assertIsNone(deals.compare(self.rows(), None))

@@ -1162,27 +1162,29 @@ def sale_compare(entries: list, state: dict | None) -> str:
     if not got:
         return ""
     n, few = got["n"], got["few"]
-    pct = round(few * 100 / n)
+    low, top = round(few * 100 / n), round(got["many"] * 100 / n)
+    parts = [(f"{deals.MOVE:.0%}도 안 내림", low), (f"{deals.MOVE:.0%}~{deals.REAL}% 내림", 100 - low - top), (f"{deals.REAL}% 이상 내림", top)]
+    told = [f"{name} {pct}%" for name, pct in parts]
 
     def li(r: dict, buy: bool) -> str:
         real = f'실제 <b class="pct">-{round(r["real"])}%</b>' if buy else "실제 <b>거의 그대로</b>"
         go = (f'<a class="go" href="{e(safe_url(r["buy"]))}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-mall="{e(CUR.name)}" '
               f'data-pid="{e(r["id"])}" data-slot="compare" aria-label="{e(r["nm"])} 알리에서 보기">알리에서 보기</a>' if buy else "")
         return (f'<li><a class="n" href="p/{page_id(r["id"])}.html">{e(r["nm"])}</a><span class="v">알리 표시 -{r["shown"]}%, {real}</span>'
-                f'<span class="w">세일 전 {won(r["ref"])} → 지금 {won(r["now"])}</span>{go}</li>')
+                f'<span class="w"><i>세일 전 {won(r["ref"])}</i> <i>→ 지금 {won(r["now"])}</i></span>{go}</li>')
 
     def part(title: str, items: list, buy: bool) -> str:
         return f'<h3>{title}</h3><ul>{"".join(li(r, buy) for r in items)}</ul>' if items else ""
 
-    return (f'<details class="scmp" id="sale"><summary><b>알리 {deals.BIG}% 넘는 할인, 세일 전보다 진짜 내렸을까?</b>'
+    return (f'<details class="scmp" id="sale"><summary><b>알리 {deals.BIG}% 이상 할인, 세일 전보다 진짜 내렸을까?</b>'
             f'<span>{n:,}개 가운데 {few:,}개는 3%도 내리지 않았습니다</span></summary>'
-            f'<div class="bar" role="img" aria-label="3%도 안 내림 {pct}%, 3% 이상 내림 {100 - pct}%"><i style="width:{pct}%"></i></div>'
-            f'<p class="leg"><span>3%도 안 내림 {pct}%</span><span>3% 이상 내림 {100 - pct}%</span></p>'
+            f'<div class="bar" role="img" aria-label="{', '.join(told)}">{"".join(f'<i style="width:{pct}%"></i>' for _name, pct in parts)}</div>'
+            f'<p class="leg">{"".join(f"<span>{x}</span>" for x in told)}</p>'
             + part("진짜 내린 상품", got["cut"], True) + part("표시만 큰 상품", got["flat"], False)
             + f'<p class="src">알리 화면의 할인율은 판매자가 적은 정가가 기준입니다. 여기서는 {deals.ko(state["start"])} 세일이 시작하기 전에 이 사이트가 마지막으로 기록한 값과, '
-              f'같은 옵션끼리 비교했습니다. 쿠폰과 할인코드는 넣지 않았습니다.</p>'
+              f'같은 옵션끼리 비교했습니다. 하루에도 값이 오르내려서 개수는 그날 가장 낮은 값으로 셌습니다. 쿠폰과 할인코드는 넣지 않았습니다.</p>'
               f'<button class="share" type="button" data-share="?s#sale" data-id="sale" data-slot="compare" data-label="이 비교 공유하기" '
-              f'data-title="알리 세일 비교" data-text="알리 {deals.BIG}% 넘는 할인 {n:,}개를 세일 전 값과 비교했더니 {few:,}개는 3%도 안 내렸어요"><span>이 비교 공유하기</span></button></details>')
+              f'data-title="알리 세일 비교" data-text="알리 {deals.BIG}% 이상 할인 {n:,}개를 세일 전 값과 비교했더니 {few:,}개는 3%도 안 내렸어요"><span>이 비교 공유하기</span></button></details>')
 
 
 def hub_tabs(cats: list) -> str:
