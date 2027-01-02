@@ -6,7 +6,7 @@
 codes.json은 main이 아니라 codes 브랜치에 있다. 세일 때는 코드가 하루에도 바뀌어서 합치기(머지)를 기다리지 않고 고칠 수 있어야 하기 때문이다.
 빌드할 때 받아 오고, 못 받으면 지금 사이트에 올라가 있는 기록을 쓴다. 틀린 줄은 버리고 빌드는 멈추지 않는다.
   at     마지막으로 넣어 본 시각 "2026-12-28T13:24" (한국 시각)
-  site   아무 상품에나 쓰는 코드 중 되는 것 [{"c": 코드, "need": 이 금액 이상, "off": 할인액, "end": 끝나는 날, "ok": 확인한 날, "usd": [달러 조건, 달러 할인]}]
+  site   아무 상품에나 쓰는 코드 중 되는 것 [{"c": 코드, "need": 이 금액 이상, "off": 할인액, "end": 끝나는 날, "ok": 확인한 날, "usd": [달러 조건, 달러 할인], "pay": 코드를 넣고 몇 분 안에 결제해야 하는지}]
   tried  인터넷에 도는 코드 중 '코드가 잘못되었거나, 비활성화되었거나…'로 거절된 것 {코드: 넣어 본 날}
   ok     상품에 붙는 코드 중 되는 것 {코드: 확인한 날}
   dead   상품에 붙는 코드 중 안 되는 것 {코드: 넣어 본 날}
@@ -56,7 +56,8 @@ def read(raw, today: str) -> dict:
         if s["off"] >= s["need"] or not (isinstance(end, str) and DAY.fullmatch(end)) or end < today or not recent(s.get("ok"), "site"):
             continue
         site.append({"c": s["c"], "need": s["need"], "off": s["off"], "end": end, "ok": s["ok"],
-                     **({"usd": usd} if isinstance(usd, list) and len(usd) == 2 and all(map(_whole, usd)) else {})})
+                     **({"usd": usd} if isinstance(usd, list) and len(usd) == 2 and all(map(_whole, usd)) else {}),
+                     **({"pay": s["pay"]} if _whole(s.get("pay")) else {})})
     ok, dead = dated("ok"), dated("dead")
     both = ok.keys() & dead.keys()                       # 두 곳에 다 있으면 나중에 넣어 본 쪽, 같은 날이면 안 되는 쪽
     at = raw.get("at")
@@ -164,7 +165,8 @@ def site_list(site: list[dict], home: str) -> str:
     li = "".join(
         f'<li class="cpn"><div class="top2"><b>{e(s["c"])}</b>{copy_button(s["c"])}</div>'
         f'<p class="cond">{about(s, "need")} 이상 사면 <b>{about(s, "off")}</b> 할인</p>'
-        f'<p class="how">{f"{s["usd"][0]}달러 이상 {s["usd"][1]}달러 할인. " if s.get("usd") else ""}{ko(s["end"])}까지, {ko(s["ok"])} 결제 화면에서 확인</p></li>' for s in site)
+        f'<p class="how">{f"{s["usd"][0]}달러 이상 {s["usd"][1]}달러 할인. " if s.get("usd") else ""}{ko(s["end"])}까지, {ko(s["ok"])} 결제 화면에서 확인</p>'
+        + (f'<p class="pay">코드를 넣고 <b>{s["pay"]}분 안에</b> 결제하세요</p>' if s.get("pay") else "") + "</li>" for s in site)
     return (f'<h2 id="all">아무 상품에나 쓰는 할인코드 <span>{len(site)}개</span></h2>\n'
             f'<p class="lead">살 금액에 맞는 것 하나만 넣으세요. 행사에서 빠진 상품이면 안 될 수 있습니다.</p>\n<ul class="sc">{li}</ul>\n'
             f'<a class="btn home2" href="{e(home)}" target="_blank" rel="sponsored nofollow noopener noreferrer" data-pid="home" data-slot="code">알리익스프레스 열기</a>\n')
