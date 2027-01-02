@@ -160,7 +160,6 @@ class Page(unittest.TestCase):
         self.assertNotIn("찾지 못했습니다", page)
         hub = self.page("ali/index.html")
         self.assertIn('<a href="c/code.html">할인코드 2개</a>가 지금 됩니다', hub)
-        self.assertNotIn("할인코드 2개", self.page("index.html"))
         # 코드가 없던 180,000원 키보드: 상품 페이지에는 나오지만 이 상품으로 확인한 것은 아니라 설명·공유 문구·카드에는 쓰지 않는다
         p = self.page("ali/p/ali-906.html")
         self.assertIn('data-copy="ANY13"', p)
@@ -172,6 +171,9 @@ class Page(unittest.TestCase):
         self.assertEqual((row["code"]["c"], row["code"]["all"]), ("ANY13", 1))
         self.assertNotIn("data-copy", self.page("ali/p/ali-402.html"))                             # 30,000원 마우스에는 맞는 코드가 없다
         self.assertNotIn("data-copy", self.page("p/cp-7.html"))                                    # 쿠팡 상품에는 없다
+        home = self.page("index.html")                                             # 쿠팡 첫 화면과 쿠팡 페이지에서도 할인코드 페이지로 갈 수 있다
+        self.assertRegex(home, r'알리에서 쓰는 <a href="ali/c/code\.html">할인코드 \d+개</a>도 지금 됩니다')
+        self.assertIn('href="../ali/c/code.html">알리 할인코드</a>', self.page("p/cp-3.html"))
 
     def test_without_records(self):
         """기록을 전혀 못 받은 날: 되는 코드라고 말하지 않고 '확인 전'으로만 보여 준다. 첫 화면 박스는 전처럼 나온다."""
@@ -184,6 +186,7 @@ class Page(unittest.TestCase):
         self.assertIn('id="codes"', self.page("ali/index.html"))
         self.assertFalse((self.out / "ali/data/codes.json").exists())
         self.assertEqual(st["links"]["broken"], 0)
+        self.assertNotIn("알리에서 쓰는", self.page("index.html"))
 
     def test_first_screen(self):
         self.build(self.BOOK)
@@ -192,7 +195,7 @@ class Page(unittest.TestCase):
         self.assertEqual(re.findall(r'data-detail="(ali-\d+)"', box), ["ali-900"])                  # 확인한 코드만 (QCY는 확인 전, 904는 모르는 상표)
         self.assertIn('<a href="c/code.html">코드만 모아 보기</a>', hub)
         self.assertIn('../../ali/c/code.html">알리 할인코드</a>', self.page("ali/p/ali-906.html"))   # 알리 페이지 바닥 링크
-        self.assertNotIn("알리 할인코드", self.page("p/cp-7.html"))
+        self.assertIn("../ali/c/code.html\">알리 할인코드</a>", self.page("p/cp-7.html"))      # 쿠팡 페이지 바닥에도 (2027-01-02부터)
         self.assertEqual(json.loads(self.page("ali/data/codes.json")), self.BOOK)                   # 다음에 못 받으면 이것을 쓴다
 
     def test_nothing_says_dearer(self):

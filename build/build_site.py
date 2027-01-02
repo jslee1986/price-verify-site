@@ -588,7 +588,7 @@ def og_card(site: str) -> str:
 
 
 def foot(prefix: str, updated: str) -> str:
-    code = f'<a href="{prefix}{ALI.base}c/{CODE_SLUG}.html">알리 할인코드</a> · ' if CUR is ALI else ""
+    code = f'<a href="{prefix}{ALI.base}c/{CODE_SLUG}.html">알리 할인코드</a> · '
     return f"""</main>
 <footer class="wrap">가격은 {e(updated)} 기준이며 결제 전 판매처 화면에서 꼭 확인하세요. {code}<a href="{prefix}about.html">사이트 소개</a> · <a href="{prefix}privacy.html">개인정보 처리방침</a></footer>
 </body>
@@ -1145,6 +1145,8 @@ def hub_summary(entries: list, by_cat: dict, state: dict | None = None) -> str:
     line = deals.hub_line(state, [c["sale"]["s"] for c, _o in live if c.get("sale")])
     if CUR is ALI and BOOK["site"]:
         line += f' 아무 상품에나 쓰는 <a href="c/{CODE_SLUG}.html">할인코드 {len(BOOK["site"])}개</a>가 지금 됩니다.'
+    elif BOOK["site"]:                            # 쿠팡 첫 화면에서도 할인코드 페이지로 갈 수 있게
+        line += f'알리에서 쓰는 <a href="{ALI.base}c/{CODE_SLUG}.html">할인코드 {len(BOOK["site"])}개</a>도 지금 됩니다.'
     return f'<p class="summary">{text}{f"<span>{line}</span>" if line else ""}</p>'
 
 
